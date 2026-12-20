@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#145345" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="فيلد ديسك" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="format-detection" content="telephone=no" />
+  <meta name="description" content="متجر B2B للتابلت والآيباد — كتالوج منتجات، ملفات مشترين، وأوامر شراء بالشيكل (₪) مع ضريبة القيمة المضافة 18% بدون إنترنت." />
+  <title>فيلد ديسك — كتالوج وأوامر شراء B2B للتابلت</title>
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="icon" href="./icons/icon-192.png" sizes="192x192" type="image/png" />
+  <link rel="icon" href="./icon.svg" type="image/svg+xml" />
+  <link rel="apple-touch-icon" href="./icons/apple-touch-icon-180.png" />
+  <link rel="apple-touch-icon" sizes="152x152" href="./icons/apple-touch-icon-152.png" />
+  <link rel="apple-touch-icon" sizes="167x167" href="./icons/apple-touch-icon-167.png" />
+  <link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon-180.png" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div id="app" class="app-shell">
+    <!-- شريط التنقل الجانبي (أفقي للتابلت) / السفلي (عمودي) -->
+    <nav id="nav-rail" class="nav-rail" aria-label="التنقل الرئيسي"></nav>
+
+    <!-- مساحة العمل الرئيسية -->
+    <main id="main-view" class="main-view"></main>
+  </div>
+
+  <!-- النوافذ المنبثقة -->
+  <div id="modal-root" class="modal-root hidden" role="dialog" aria-modal="true"></div>
+
+  <!-- صفحة طباعة PDF أمر الشراء -->
+  <section id="print-root" class="print-root" aria-hidden="true"></section>
+
+  <!-- إشعارات سريعة -->
+  <div id="toast-root" class="toast-root" aria-live="polite"></div>
+
+  <script src="./icons.js"></script>
+  <script src="./db.js"></script>
+  <script src="./bgstudio.js"></script>
+  <script src="./app.js"></script>
+</body>
+</html>

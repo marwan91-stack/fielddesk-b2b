@@ -1,0 +1,42 @@
+{
+  "id": "./index.html",
+  "name": "فيلد ديسك — كتالوج وأوامر شراء B2B",
+  "short_name": "فيلد ديسك",
+  "description": "معرض جملة وكتالوج منتجات وملفات مشترين وأوامر شراء للتابلت والآيباد بالشيكل مع ضريبة القيمة المضافة 18% بدون إنترنت.",
+  "lang": "ar",
+  "dir": "rtl",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "display_override": ["standalone", "minimal-ui"],
+  "orientation": "any",
+  "background_color": "#F6F5F1",
+  "theme_color": "#145345",
+  "categories": ["business", "productivity", "shopping"],
+  "icons": [
+    {
+      "src": "./icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icons/icon-512-maskable.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}
