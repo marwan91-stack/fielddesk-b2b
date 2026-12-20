@@ -1,4 +1,4 @@
-const CACHE_NAME = 'fielddesk-b2b-v6';
+const CACHE_NAME = 'fielddesk-b2b-v7';
 const APP_ASSETS = [
   './',
   './index.html',
@@ -20,7 +20,15 @@ const APP_ASSETS = [
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(APP_ASSETS))
+    caches.open(CACHE_NAME).then((cache) =>
+      Promise.all(
+        APP_ASSETS.map((url) =>
+          fetch(new Request(url, { cache: 'reload' })).then((res) => {
+            if (res && res.ok) return cache.put(url, res);
+          })
+        )
+      )
+    )
   );
   self.skipWaiting();
 });
