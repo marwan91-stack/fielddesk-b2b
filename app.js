@@ -1,16 +1,14 @@
-// فيلد ديسك — تطبيق B2B للتابلت بدون إنترنت (عربي / شيكل إسرائيلي ₪ / ضريبة قيمة مضافة 18%)
+// FieldDesk — Offline-First Trilingual B2B Tablet Store (AR / HE / EN · ₪ ILS · 18% VAT)
 (function () {
-  const { StoreDB, Icons } = window;
+  const { StoreDB, Icons, I18N } = window;
+  const { t, statusLabel, backdropLabel } = I18N;
 
   const STATUSES = ['Draft', 'Confirmed', 'Delivered', 'Paid'];
-  const STATUS_LABELS = {
-    Draft: 'مسودة',
-    Confirmed: 'مؤكد',
-    Delivered: 'تم التسليم',
-    Paid: 'مدفوع'
+  const UNIT_PRESETS_BY_LANG = {
+    ar: ['قطعة', 'صندوق', 'صندوق (6 قطع)', 'عبوة (6 قطع)', 'كرتون (4 قطع)', 'كرتون (12 قطعة)', 'طقم', 'كغم'],
+    he: ['יחידה', 'קופסה', 'קופסה (6 יח׳)', 'מארז (6 יח׳)', 'קרטון (4 יח׳)', 'קרטון (12 יח׳)', 'סט', 'ק״ג'],
+    en: ['piece', 'box', 'box (6 pcs)', 'pack (6 pcs)', 'case (4 pcs)', 'case (12 pcs)', 'set', 'kg']
   };
-
-  const UNIT_PRESETS = ['قطعة', 'صندوق', 'صندوق (6 قطع)', 'عبوة (6 قطع)', 'كرتون (4 قطع)', 'كرتون (12 قطعة)', 'طقم', 'كغم'];
   const CAT_COLORS = ['#145345', '#1D4ED8', '#B45309', '#7C3AED', '#BE123C', '#0F766E', '#3F3F46', '#C2410C'];
 
   const state = {
@@ -39,7 +37,7 @@
     storagePersisted: null
   };
 
-  // ---------- أدوات مساعدة ----------
+  // ---------- Helpers ----------
   function esc(str) {
     return String(str ?? '')
       .replace(/&/g, '&amp;')
@@ -49,8 +47,8 @@
       .replace(/'/g, '&#39;');
   }
 
-  function statusLabel(st) {
-    return STATUS_LABELS[st] || st;
+  function unitPresets() {
+    return UNIT_PRESETS_BY_LANG[I18N.getLang()] || UNIT_PRESETS_BY_LANG.en;
   }
 
   function moneyPlain(val) {
@@ -68,7 +66,7 @@
 
   function fmtDate(ts) {
     try {
-      return new Date(ts).toLocaleDateString('ar-IL-u-nu-latn', {
+      return new Date(ts).toLocaleDateString(I18N.dateLocale(), {
         year: 'numeric',
         month: 'short',
         day: 'numeric'
@@ -79,7 +77,7 @@
   }
 
   function initials(name) {
-    return String(name || '؟')
+    return String(name || '?')
       .trim()
       .split(/\s+/)
       .slice(0, 2)
@@ -110,6 +108,30 @@
       el.style.transition = 'opacity 0.2s ease';
       setTimeout(() => el.remove(), 220);
     }, 2500);
+  }
+
+  function renderLangSwitcher(variant = 'light') {
+    const cur = I18N.getLang();
+    const isDark = variant === 'dark';
+    const isFull = variant === 'full';
+    return `
+      <div class="lang-switcher ${isDark ? 'on-dark' : ''}" role="group" aria-label="Language switcher">
+        ${I18N.LANGS.map(
+          (l) => `<button type="button" class="lang-pill ${cur === l.code ? 'active' : ''}" data-set-lang="${l.code}" title="${esc(l.label)}">${esc(isFull ? l.label : l.short)}</button>`
+        ).join('')}
+      </div>
+    `;
+  }
+
+  function bindLangSwitchers(container = document) {
+    container.querySelectorAll('[data-set-lang]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const next = btn.dataset.setLang;
+        if (next === I18N.getLang()) return;
+        I18N.setLang(next);
+        render();
+      });
+    });
   }
 
   function getDraftSummary() {
@@ -165,7 +187,7 @@
         name: product.name,
         variantLabel: variant ? variant.label : '',
         sku: (variant && variant.sku) || product.sku || '',
-        unit: product.unit || 'قطعة',
+        unit: product.unit || t('unitDefault'),
         unitPrice,
         qty
       };
@@ -179,11 +201,11 @@
     const s = state.settings;
     const b = order.buyerSnapshot || {};
     const lines = [
-      `*${s.storeName} — أمر شراء ${order.orderNumber}*`,
-      s.taxId ? `ح.פ / ع.م البائع: ${s.taxId}` : '',
-      `التاريخ: ${fmtDate(order.createdAt)} | الحالة: ${statusLabel(order.status)}`,
-      b.company ? `المشتري: ${b.company}${b.contactName ? ' (' + b.contactName + ')' : ''}` : '',
-      b.taxId ? `ح.פ / ع.م المشتري: ${b.taxId}` : '',
+      `*${t('shareOrderHeader', { store: s.storeName, num: order.orderNumber })}*`,
+      s.taxId ? t('shareSellerTax', { id: s.taxId }) : '',
+      t('shareDate', { date: fmtDate(order.createdAt), status: statusLabel(order.status) }),
+      b.company ? t('shareBuyer', { name: `${b.company}${b.contactName ? ' (' + b.contactName + ')' : ''}` }) : '',
+      b.taxId ? t('shareBuyerTax', { id: b.taxId }) : '',
       `-------------------------`,
       ...order.items.map((it) => {
         const v = it.variantLabel ? ` [${it.variantLabel}]` : '';
@@ -191,16 +213,16 @@
         return `• ${it.qty} × ${it.name}${v}${sku} @ ${moneyPlain(it.unitPrice)}/${it.unit} = ${moneyPlain(it.qty * it.unitPrice)}`;
       }),
       `-------------------------`,
-      `المجموع قبل الضريبة: ${moneyPlain(order.subtotal)}`,
-      order.discountAmount > 0 ? `الخصم: -${moneyPlain(order.discountAmount)}` : '',
-      order.taxAmount > 0 ? `ضريبة القيمة المضافة / مع"م (${order.taxRate}%): ${moneyPlain(order.taxAmount)}` : '',
-      `*الإجمالي شامل الضريبة: ${moneyPlain(order.total)}*`,
-      order.notes ? `\nملاحظات: ${order.notes}` : ''
+      t('shareSub', { val: moneyPlain(order.subtotal) }),
+      order.discountAmount > 0 ? t('shareDisc', { val: moneyPlain(order.discountAmount) }) : '',
+      order.taxAmount > 0 ? t('shareVat', { rate: order.taxRate, val: moneyPlain(order.taxAmount) }) : '',
+      `*${t('shareTotal', { val: moneyPlain(order.total) })}*`,
+      order.notes ? `\n${t('shareNotes', { notes: order.notes })}` : ''
     ];
     return lines.filter(Boolean).join('\n');
   }
 
-  // ---------- تحميل البيانات ----------
+  // ---------- Load Data ----------
   async function loadAll() {
     await StoreDB.seedIfEmpty();
     const [categories, products, buyers, orders, settings, draft] = await Promise.all([
@@ -213,22 +235,22 @@
     ]);
     state.categories = categories.sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
     state.products = products.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
-    state.buyers = buyers.sort((a, b) => a.company.localeCompare(b.company, 'ar'));
+    state.buyers = buyers.sort((a, b) => a.company.localeCompare(b.company));
     state.orders = orders.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
     state.settings = { ...StoreDB.DEFAULT_SETTINGS, ...(settings || {}) };
     state.draft = draft || { id: 'active', buyerId: state.buyers[0]?.id || null, items: [], discountType: 'percent', discountValue: 0, notes: '' };
   }
 
-  // ---------- شريط التنقل ----------
+  // ---------- Navigation ----------
   function renderNav() {
     const { totalUnits } = getDraftSummary();
     const navItems = [
-      { id: 'showroom', label: 'المعرض', icon: Icons.grid() },
-      { id: 'order', label: 'مسودة الطلب', icon: Icons.bag(), badge: totalUnits > 0 ? totalUnits : null },
-      { id: 'catalogue', label: 'الكتالوج', icon: Icons.layers() },
-      { id: 'buyers', label: 'المشترون', icon: Icons.users() },
-      { id: 'orders', label: 'الطلبات', icon: Icons.fileText() },
-      { id: 'settings', label: 'الإعدادات', icon: Icons.settings() }
+      { id: 'showroom', label: t('navShowroom'), icon: Icons.grid() },
+      { id: 'order', label: t('navOrder'), icon: Icons.bag(), badge: totalUnits > 0 ? totalUnits : null },
+      { id: 'catalogue', label: t('navCatalogue'), icon: Icons.layers() },
+      { id: 'buyers', label: t('navBuyers'), icon: Icons.users() },
+      { id: 'orders', label: t('navOrders'), icon: Icons.fileText() },
+      { id: 'settings', label: t('navSettings'), icon: Icons.settings() }
     ];
 
     const rail = document.getElementById('nav-rail');
@@ -238,17 +260,18 @@
         ${navItems
           .map(
             (n) => `
-          <button class="nav-btn ${state.view === n.id ? 'active' : ''}" data-nav="${n.id}" aria-label="${n.label}">
+          <button class="nav-btn ${state.view === n.id ? 'active' : ''}" data-nav="${n.id}" aria-label="${esc(n.label)}">
             ${n.icon}
-            <span>${n.label}</span>
+            <span>${esc(n.label)}</span>
             ${n.badge ? `<span class="nav-badge">${n.badge}</span>` : ''}
           </button>`
           )
           .join('')}
       </div>
-      <div class="nav-offline ${state.isOnline ? '' : 'is-offline'}" title="جميع البيانات محفوظة محلياً على هذا الجهاز">
+      ${renderLangSwitcher('dark')}
+      <div class="nav-offline ${state.isOnline ? '' : 'is-offline'}">
         <span class="nav-offline-dot"></span>
-        <span>${state.isOnline ? 'جاهز محلياً' : 'بدون إنترنت'}</span>
+        <span>${state.isOnline ? t('statusLocal') : t('statusOffline')}</span>
       </div>
     `;
 
@@ -261,9 +284,10 @@
         window.scrollTo({ top: 0, behavior: 'instant' });
       });
     });
+    bindLangSwitchers(rail);
   }
 
-  // ---------- النوافذ المنبثقة ----------
+  // ---------- Modal Helper ----------
   function openModal({ title, bodyHtml, footerHtml = '', wide = false, onMount = null }) {
     const root = document.getElementById('modal-root');
     root.classList.remove('hidden');
@@ -271,7 +295,7 @@
       <div class="modal-sheet ${wide ? 'wide' : ''}" role="document">
         <div class="modal-header">
           <h2 class="modal-title">${esc(title)}</h2>
-          <button class="icon-btn" data-close-modal aria-label="إغلاق">${Icons.x()}</button>
+          <button class="icon-btn" data-close-modal aria-label="${esc(t('close'))}">${Icons.x()}</button>
         </div>
         <div class="modal-body">${bodyHtml}</div>
         ${footerHtml ? `<div class="modal-footer">${footerHtml}</div>` : ''}
@@ -291,7 +315,7 @@
     root.onclick = null;
   }
 
-  // ---------- شريط المشتري النشط ----------
+  // ---------- Active Buyer Bar ----------
   function renderBuyerBar() {
     const activeBuyer = getBuyer(state.draft.buyerId);
     return `
@@ -299,9 +323,9 @@
         <div class="buyer-bar-left">
           <div class="buyer-avatar">${activeBuyer ? esc(initials(activeBuyer.company)) : Icons.user()}</div>
           <div style="min-width:0;flex:1;">
-            <div class="buyer-bar-label">المشتري الحالي</div>
-            <select id="active-buyer-select" class="buyer-select" aria-label="اختيار المشتري الحالي">
-              <option value="">— زبون عابر / اختر مشترياً —</option>
+            <div class="buyer-bar-label">${t('activeBuyer')}</div>
+            <select id="active-buyer-select" class="buyer-select" aria-label="${esc(t('activeBuyer'))}">
+              <option value="">${t('walkInBuyer')}</option>
               ${state.buyers
                 .map(
                   (b) => `<option value="${esc(b.id)}" ${b.id === state.draft.buyerId ? 'selected' : ''}>${esc(b.company)}${b.contactName ? ` · ${esc(b.contactName)}` : ''}</option>`
@@ -311,7 +335,7 @@
           </div>
         </div>
         <div class="header-actions">
-          <button class="btn btn-soft btn-sm" id="quick-add-buyer-btn">${Icons.plus()} مشترٍ جديد</button>
+          <button class="btn btn-soft btn-sm" id="quick-add-buyer-btn">${Icons.plus()} ${t('newBuyer')}</button>
         </div>
       </div>
     `;
@@ -336,6 +360,7 @@
     }
   }
 
+  // ---------- Save to Home Screen ----------
   function isIOSDevice() {
     const ua = navigator.userAgent || '';
     return /iPad|iPhone|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
@@ -343,14 +368,14 @@
 
   async function handleAddToHomeScreen() {
     if (state.isStandalone) {
-      toast('التطبيق مثبّت بالفعل على الشاشة الرئيسية');
+      toast(t('pwaAlreadyInstalled'));
       return;
     }
     if (state.deferredInstallPrompt) {
       state.deferredInstallPrompt.prompt();
       const choice = await state.deferredInstallPrompt.userChoice;
       if (choice && choice.outcome === 'accepted') {
-        toast('تمت إضافة فيلد ديسك إلى الشاشة الرئيسية');
+        toast(t('pwaAddedToast'));
         state.isStandalone = true;
       }
       state.deferredInstallPrompt = null;
@@ -359,55 +384,53 @@
     }
     const isIOS = isIOSDevice();
     openModal({
-      title: 'إضافة إلى الشاشة الرئيسية',
+      title: t('a2hsTitle'),
       bodyHtml: `
         <div style="display:flex;flex-direction:column;gap:14px;">
           <div style="display:flex;align-items:center;gap:14px;background:var(--bg);padding:14px;border-radius:14px;">
             <img src="./icons/apple-touch-icon-152.png" alt="FieldDesk" style="width:56px;height:56px;border-radius:14px;flex-shrink:0;box-shadow:var(--shadow-sm);" />
             <div>
               <div style="font-weight:800;font-size:16px;">${esc(state.settings.storeName)}</div>
-              <div style="font-size:13px;color:var(--ink-secondary);">يعمل بملء الشاشة وبدون إنترنت كـتطبيق مستقل على التابلت.</div>
+              <div style="font-size:13px;color:var(--ink-secondary);">${t('a2hsSub')}</div>
             </div>
           </div>
 
           ${
             isIOS
               ? `<div style="font-size:14.5px;line-height:1.9;background:var(--accent-soft);color:var(--accent);padding:14px 16px;border-radius:14px;">
-                  <strong>على الآيباد / الآيفون (Safari):</strong><br/>
-                  1. اضغط على زر <strong>المشاركة</strong> (مربع مع سهم للأعلى ↑) في أعلى أو أسفل شاشة Safari.<br/>
-                  2. انزل في القائمة واضغط <strong>«إضافة إلى الشاشة الرئيسية»</strong> (Add to Home Screen).<br/>
-                  3. اضغط <strong>«إضافة»</strong> (Add) في الزاوية.
+                  <strong>${t('a2hsIosTitle')}</strong><br/>
+                  ${t('a2hsIosStep1')}<br/>
+                  ${t('a2hsIosStep2')}<br/>
+                  ${t('a2hsIosStep3')}
                 </div>`
               : `<div style="font-size:14.5px;line-height:1.9;background:var(--accent-soft);color:var(--accent);padding:14px 16px;border-radius:14px;">
-                  <strong>خطوات التثبيت على جهازك:</strong><br/>
-                  • <strong>على الآيباد / الآيفون (Safari):</strong> اضغط زر المشاركة (↑) ← <strong>إضافة إلى الشاشة الرئيسية</strong> ← <strong>إضافة</strong>.<br/>
-                  • <strong>على أندرويد / كروم:</strong> اضغط قائمة المتصفح (⋮) ← <strong>تثبيت التطبيق</strong> أو <strong>إضافة إلى الشاشة الرئيسية</strong>.
+                  <strong>${t('a2hsOtherTitle')}</strong><br/>
+                  ${t('a2hsOtherIos')}<br/>
+                  ${t('a2hsOtherAndroid')}
                 </div>`
           }
 
-          <div style="font-size:12.5px;color:var(--ink-muted);line-height:1.6;">
-            ملاحظة: يجب فتح الموقع عبر رابط <strong>HTTPS</strong> (أو <span class="ltr">localhost</span>) حتى يعمل التثبيت والتخزين بدون إنترنت على الآيباد.
-          </div>
+          <div style="font-size:12.5px;color:var(--ink-muted);line-height:1.6;">${t('a2hsHttpsNote')}</div>
         </div>
       `,
       footerHtml: `
-        <button type="button" class="btn btn-secondary" id="copy-app-url-btn">${Icons.copy()} نسخ الرابط</button>
-        <button type="button" class="btn btn-primary" data-close-modal>حسناً</button>
+        <button type="button" class="btn btn-secondary" id="copy-app-url-btn">${Icons.copy()} ${t('copyAppUrl')}</button>
+        <button type="button" class="btn btn-primary" data-close-modal>${t('okBtn')}</button>
       `,
       onMount: (root) => {
         root.querySelector('#copy-app-url-btn')?.addEventListener('click', async () => {
           try {
             await navigator.clipboard.writeText(location.href);
-            toast('تم نسخ رابط التطبيق');
+            toast(t('toastUrlCopied'));
           } catch {
-            toast('تعذر النسخ التلقائي');
+            toast(t('toastCopyFail'));
           }
         });
       }
     });
   }
 
-  // ---------- 1: المعرض ----------
+  // ---------- 1: Showroom ----------
   function renderShowroom(main) {
     const q = state.searchQuery.trim().toLowerCase();
     const filtered = state.products.filter((p) => {
@@ -423,18 +446,19 @@
     });
 
     const summary = getDraftSummary();
-    const taxNote = summary.taxRate > 0 ? `الأسعار قبل مع"م ${summary.taxRate}%` : 'بدون ضريبة';
+    const sub = summary.taxRate > 0 ? t('showroomSubWithTax', { tax: summary.taxRate }) : t('showroomSubNoTax');
 
     main.innerHTML = `
       <div class="page-header">
         <div>
           <h1 class="page-title">${esc(state.settings.storeName)}</h1>
-          <p class="page-subtitle">اضغط على أي منتج لعرض التفاصيل وإدخال الكميات (${taxNote})</p>
+          <p class="page-subtitle">${esc(sub)}</p>
         </div>
         <div class="header-actions">
-          ${!state.isStandalone ? `<button class="btn btn-soft" id="showroom-install-btn">${Icons.download()} إضافة للشاشة الرئيسية</button>` : ''}
-          <button class="btn btn-secondary" id="go-add-product-btn">${Icons.plus()} إضافة منتج</button>
-          <button class="btn btn-primary" id="go-order-pad-btn">${Icons.bag()} مسودة الطلب ${summary.totalUnits ? `(${summary.totalUnits})` : ''}</button>
+          ${renderLangSwitcher('light')}
+          ${!state.isStandalone ? `<button class="btn btn-soft btn-sm" id="showroom-install-btn">${Icons.download()} ${t('saveToHome')}</button>` : ''}
+          <button class="btn btn-secondary btn-sm" id="go-add-product-btn">${Icons.plus()} ${t('addItem')}</button>
+          <button class="btn btn-primary btn-sm" id="go-order-pad-btn">${Icons.bag()} ${t('orderPadBtn')} ${summary.totalUnits ? `(${summary.totalUnits})` : ''}</button>
         </div>
       </div>
 
@@ -444,11 +468,11 @@
         <div class="search-row">
           <div class="search-box">
             ${Icons.search()}
-            <input id="showroom-search" class="search-input" type="search" placeholder="ابحث عن منتج، رمز SKU، أو نوع…" value="${esc(state.searchQuery)}" />
+            <input id="showroom-search" class="search-input" type="search" placeholder="${esc(t('showroomSearch'))}" value="${esc(state.searchQuery)}" />
           </div>
         </div>
         <div class="chip-strip">
-          <button class="chip ${state.selectedCategory === 'all' ? 'active' : ''}" data-cat="all">الكل (${state.products.length})</button>
+          <button class="chip ${state.selectedCategory === 'all' ? 'active' : ''}" data-cat="all">${t('all')} (${state.products.length})</button>
           ${state.categories
             .map((c) => {
               const count = state.products.filter((p) => p.categoryId === c.id).length;
@@ -465,9 +489,9 @@
         filtered.length === 0
           ? `<div class="card empty-state">
               <div class="empty-state-icon">${Icons.package()}</div>
-              <h3>لا توجد منتجات مطابقة</h3>
-              <p>جرّب بحثاً آخر أو تصنيفاً مختلفاً، أو أضف منتجاً جديداً إلى الكتالوج.</p>
-              <button class="btn btn-primary" id="empty-add-item-btn">${Icons.plus()} إضافة منتج</button>
+              <h3>${t('noItemsFound')}</h3>
+              <p>${t('noItemsFoundDesc')}</p>
+              <button class="btn btn-primary" id="empty-add-item-btn">${Icons.plus()} ${t('addItem')}</button>
             </div>`
           : `<div class="product-grid">
               ${filtered
@@ -484,29 +508,29 @@
                           : `<div class="product-media-placeholder">${Icons.image()}</div>`
                       }
                       ${cat ? `<span class="media-badge"><span class="chip-dot" style="background:${esc(cat.color)}"></span>${esc(cat.name)}</span>` : ''}
-                      ${qty > 0 ? `<span class="media-qty-pill">المختار: ${qty}</span>` : ''}
+                      ${qty > 0 ? `<span class="media-qty-pill">${esc(t('selectedCount', { qty }))}</span>` : ''}
                     </div>
                     <div class="product-body">
-                      ${p.sku ? `<div class="product-sku ltr" style="text-align:right">${esc(p.sku)}</div>` : ''}
+                      ${p.sku ? `<div class="product-sku ltr align-start">${esc(p.sku)}</div>` : ''}
                       <h3 class="product-name" data-open-product="${esc(p.id)}">${esc(p.name)}</h3>
                       ${p.notes ? `<p class="product-notes-preview">${esc(p.notes)}</p>` : ''}
                       <div class="product-footer">
                         <div class="product-price-row">
                           <div>
                             <span class="product-price">${money(p.price)}</span>
-                            <span class="product-unit">/ ${esc(p.unit || 'قطعة')}</span>
+                            <span class="product-unit">/ ${esc(p.unit || t('unitDefault'))}</span>
                           </div>
-                          ${hasVars ? `<span class="variant-count">${p.variants.length} خيارات</span>` : ''}
+                          ${hasVars ? `<span class="variant-count">${esc(t('variantsCount', { n: p.variants.length }))}</span>` : ''}
                         </div>
                         ${
                           hasVars
                             ? `<button class="btn ${qty > 0 ? 'btn-soft' : 'btn-secondary'}" style="width:100%" data-open-product="${esc(p.id)}">
-                                ${qty > 0 ? `${Icons.edit()} تعديل الكمية (${qty})` : `${Icons.plus()} اختر الكمية`}
+                                ${qty > 0 ? `${Icons.edit()} ${t('editQty', { qty })}` : `${Icons.plus()} ${t('chooseQty')}`}
                               </button>`
                             : `<div class="stepper ${qty > 0 ? 'has-qty' : ''}" data-stepper-prod="${esc(p.id)}">
-                                <button type="button" data-dec="${esc(p.id)}" aria-label="إنقاص الكمية">${Icons.minus()}</button>
-                                <input type="number" min="0" inputmode="numeric" value="${qty}" data-qty-input="${esc(p.id)}" aria-label="كمية ${esc(p.name)}" />
-                                <button type="button" data-inc="${esc(p.id)}" aria-label="زيادة الكمية">${Icons.plus()}</button>
+                                <button type="button" data-dec="${esc(p.id)}" aria-label="-">${Icons.minus()}</button>
+                                <input type="number" min="0" inputmode="numeric" value="${qty}" data-qty-input="${esc(p.id)}" aria-label="${esc(p.name)}" />
+                                <button type="button" data-inc="${esc(p.id)}" aria-label="+">${Icons.plus()}</button>
                               </div>`
                         }
                       </div>
@@ -522,16 +546,17 @@
           ? `<div class="floating-cart-bar">
               <div class="floating-cart-info">
                 <div class="floating-cart-total">${money(summary.total)}</div>
-                <div class="floating-cart-meta">${summary.totalUnits} وحدة · ${summary.lineCount} بند${summary.taxRate > 0 ? ` · شامل مع"م ${summary.taxRate}%` : ''}</div>
+                <div class="floating-cart-meta">${esc(t('floatingMeta', { units: summary.totalUnits, lines: summary.lineCount }))}${summary.taxRate > 0 ? ` · ${esc(t('inclVat', { tax: summary.taxRate }))}` : ''}</div>
               </div>
               <button class="btn btn-primary" style="background:#E9B872;color:#18181B" id="floating-review-btn">
-                مراجعة الطلب ${Icons.chevronRight('flip-rtl')}
+                ${t('reviewOrder')} ${Icons.chevronRight('flip-rtl')}
               </button>
             </div>`
           : ''
       }
     `;
 
+    bindLangSwitchers(main);
     bindBuyerBar(main);
 
     const searchInput = main.querySelector('#showroom-search');
@@ -587,25 +612,17 @@
     main.querySelector('#showroom-install-btn')?.addEventListener('click', handleAddToHomeScreen);
     main.querySelector('#go-add-product-btn')?.addEventListener('click', () => openProductFormModal(null));
     main.querySelector('#empty-add-item-btn')?.addEventListener('click', () => openProductFormModal(null));
-    main.querySelector('#go-order-pad-btn')?.addEventListener('click', () => {
-      state.view = 'order';
-      render();
-    });
-    main.querySelector('#floating-review-btn')?.addEventListener('click', () => {
-      state.view = 'order';
-      render();
-    });
+    main.querySelector('#go-order-pad-btn')?.addEventListener('click', () => { state.view = 'order'; render(); });
+    main.querySelector('#floating-review-btn')?.addEventListener('click', () => { state.view = 'order'; render(); });
   }
 
-  // ---------- نافذة تفاصيل المنتج واختيار الكميات ----------
+  // ---------- Product Quick-Order Modal ----------
   function openProductOrderModal(product) {
     const cat = getCategory(product.categoryId);
     const hasVars = product.hasVariants && product.variants && product.variants.length > 0;
     const tempQty = {};
     if (hasVars) {
-      product.variants.forEach((v) => {
-        tempQty[v.id] = getProductQtyInDraft(product.id, v.id);
-      });
+      product.variants.forEach((v) => { tempQty[v.id] = getProductQtyInDraft(product.id, v.id); });
     } else {
       tempQty.__single = getProductQtyInDraft(product.id, null);
     }
@@ -629,17 +646,17 @@
         </div>
         <div style="display:flex;flex-direction:column;gap:8px;">
           <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
-            ${cat ? `<span class="status-badge" style="background:var(--surface-alt);color:var(--ink)"><span class="chip-dot" style="background:${esc(cat.color)};margin-left:6px;"></span>${esc(cat.name)}</span>` : ''}
+            ${cat ? `<span class="status-badge" style="background:var(--surface-alt);color:var(--ink)"><span class="chip-dot dot-gap" style="background:${esc(cat.color)};"></span>${esc(cat.name)}</span>` : ''}
             ${product.sku ? `<span class="product-sku ltr">${esc(product.sku)}</span>` : ''}
           </div>
-          <div style="font-size:24px;font-weight:800;">${money(product.price)} <span class="product-unit" style="font-size:14px;">/ ${esc(product.unit || 'قطعة')}</span></div>
+          <div style="font-size:24px;font-weight:800;">${money(product.price)} <span class="product-unit" style="font-size:14px;">/ ${esc(product.unit || t('unitDefault'))}</span></div>
           ${product.notes ? `<p style="margin:4px 0 0;color:var(--ink-secondary);font-size:14px;">${esc(product.notes)}</p>` : ''}
-          <button type="button" class="btn btn-ghost btn-sm" style="align-self:flex-start;margin-top:4px;padding-right:0;" id="modal-edit-item-link">${Icons.edit()} تعديل بيانات المنتج</button>
+          <button type="button" class="btn btn-ghost btn-sm" style="align-self:flex-start;margin-top:4px;" id="modal-edit-item-link">${Icons.edit()} ${t('editItemDetails')}</button>
         </div>
       </div>
 
       <div style="margin-top:20px;border-top:1px solid var(--border);padding-top:16px;">
-        <div style="font-weight:700;font-size:14px;margin-bottom:10px;">${hasVars ? 'اختر الكمية لكل نوع / مقاس' : 'اختر الكمية'}</div>
+        <div style="font-weight:700;font-size:14px;margin-bottom:10px;">${hasVars ? t('selectQtyPerVariant') : t('selectQty')}</div>
         ${
           hasVars
             ? `<div style="display:flex;flex-direction:column;gap:10px;">
@@ -650,7 +667,7 @@
                     <div style="display:grid;grid-template-columns:1fr auto;gap:12px;align-items:center;padding:10px 12px;border:1px solid var(--border);border-radius:12px;">
                       <div>
                         <div style="font-weight:700;font-size:14.5px;">${esc(v.label)}</div>
-                        <div style="font-size:12px;color:var(--ink-muted);">${v.sku ? `<span class="ltr">${esc(v.sku)}</span> · ` : ''}${money(price)} / ${esc(product.unit || 'قطعة')}</div>
+                        <div style="font-size:12px;color:var(--ink-muted);">${v.sku ? `<span class="ltr">${esc(v.sku)}</span> · ` : ''}${money(price)} / ${esc(product.unit || t('unitDefault'))}</div>
                       </div>
                       <div class="stepper ${tempQty[v.id] > 0 ? 'has-qty' : ''}" style="width:142px;">
                         <button type="button" data-vdec="${esc(v.id)}">${Icons.minus()}</button>
@@ -671,12 +688,12 @@
     `;
 
     const footerHtml = `
-      <div style="margin-left:auto;">
-        <div style="font-size:12px;color:var(--ink-muted);font-weight:600;" id="modal-units-label">${calcModalUnits()} ${esc(product.unit || 'وحدة')}</div>
+      <div class="auto-margin-end">
+        <div style="font-size:12px;color:var(--ink-muted);font-weight:600;" id="modal-units-label">${calcModalUnits()} ${esc(product.unit || t('unitGeneric'))}</div>
         <div style="font-size:19px;font-weight:800;" id="modal-sub-label">${money(calcModalSubtotal())}</div>
       </div>
-      <button type="button" class="btn btn-secondary" data-close-modal>إلغاء</button>
-      <button type="button" class="btn btn-primary" id="save-product-order-btn">${Icons.check()} تحديث الطلب</button>
+      <button type="button" class="btn btn-secondary" data-close-modal>${t('cancel')}</button>
+      <button type="button" class="btn btn-primary" id="save-product-order-btn">${Icons.check()} ${t('updateOrder')}</button>
     `;
 
     openModal({
@@ -685,7 +702,7 @@
       footerHtml,
       onMount: (root) => {
         const refreshTotals = () => {
-          root.querySelector('#modal-units-label').textContent = `${calcModalUnits()} ${product.unit || 'وحدة'}`;
+          root.querySelector('#modal-units-label').textContent = `${calcModalUnits()} ${product.unit || t('unitGeneric')}`;
           root.querySelector('#modal-sub-label').innerHTML = money(calcModalSubtotal());
           Object.keys(tempQty).forEach((k) => {
             const inp = root.querySelector(`[data-vinp="${k}"]`);
@@ -697,26 +714,17 @@
         };
 
         root.querySelectorAll('[data-vinc]').forEach((b) =>
-          b.addEventListener('click', () => {
-            const k = b.dataset.vinc;
-            tempQty[k] = (tempQty[k] || 0) + 1;
-            refreshTotals();
-          })
+          b.addEventListener('click', () => { tempQty[b.dataset.vinc] = (tempQty[b.dataset.vinc] || 0) + 1; refreshTotals(); })
         );
         root.querySelectorAll('[data-vdec]').forEach((b) =>
-          b.addEventListener('click', () => {
-            const k = b.dataset.vdec;
-            tempQty[k] = Math.max(0, (tempQty[k] || 0) - 1);
-            refreshTotals();
-          })
+          b.addEventListener('click', () => { tempQty[b.dataset.vdec] = Math.max(0, (tempQty[b.dataset.vdec] || 0) - 1); refreshTotals(); })
         );
         root.querySelectorAll('[data-vinp]').forEach((inp) =>
           inp.addEventListener('input', () => {
-            const k = inp.dataset.vinp;
-            tempQty[k] = Math.max(0, Math.floor(Number(inp.value) || 0));
-            root.querySelector('#modal-units-label').textContent = `${calcModalUnits()} ${product.unit || 'وحدة'}`;
+            tempQty[inp.dataset.vinp] = Math.max(0, Math.floor(Number(inp.value) || 0));
+            root.querySelector('#modal-units-label').textContent = `${calcModalUnits()} ${product.unit || t('unitGeneric')}`;
             root.querySelector('#modal-sub-label').innerHTML = money(calcModalSubtotal());
-            inp.closest('.stepper')?.classList.toggle('has-qty', tempQty[k] > 0);
+            inp.closest('.stepper')?.classList.toggle('has-qty', tempQty[inp.dataset.vinp] > 0);
           })
         );
 
@@ -727,21 +735,19 @@
 
         root.querySelector('#save-product-order-btn').addEventListener('click', async () => {
           if (hasVars) {
-            for (const v of product.variants) {
-              await setLineQty(product, v, tempQty[v.id] || 0);
-            }
+            for (const v of product.variants) await setLineQty(product, v, tempQty[v.id] || 0);
           } else {
             await setLineQty(product, null, tempQty.__single || 0);
           }
           closeModal();
-          toast('تم تحديث كميات الطلب');
+          toast(t('toastOrderUpdated'));
           render();
         });
       }
     });
   }
 
-  // ---------- 2: مسودة الطلب ----------
+  // ---------- 2: Order Pad ----------
   function renderOrderPad(main) {
     const summary = getDraftSummary();
     const activeBuyer = getBuyer(state.draft.buyerId);
@@ -749,12 +755,12 @@
     main.innerHTML = `
       <div class="page-header">
         <div>
-          <h1 class="page-title">مسودة الطلب</h1>
-          <p class="page-subtitle">راجع اختيارات المشتري وأصدر أمر الشراء شامل ضريبة القيمة المضافة</p>
+          <h1 class="page-title">${t('orderPadTitle')}</h1>
+          <p class="page-subtitle">${t('orderPadSub')}</p>
         </div>
         <div class="header-actions">
-          ${state.draft.items.length > 0 ? `<button class="btn btn-ghost" id="clear-draft-btn">${Icons.trash()} تفريغ المسودة</button>` : ''}
-          <button class="btn btn-secondary" id="back-to-showroom-btn">${Icons.plus()} إضافة منتجات</button>
+          ${state.draft.items.length > 0 ? `<button class="btn btn-ghost" id="clear-draft-btn">${Icons.trash()} ${t('clearPad')}</button>` : ''}
+          <button class="btn btn-secondary" id="back-to-showroom-btn">${Icons.plus()} ${t('addItems')}</button>
         </div>
       </div>
 
@@ -764,15 +770,15 @@
         state.draft.items.length === 0
           ? `<div class="card empty-state">
               <div class="empty-state-icon">${Icons.bag()}</div>
-              <h3>مسودة الطلب فارغة</h3>
-              <p>تصفّح المعرض مع المشتري واختر الكميات المطلوبة لإصدار أمر شراء جاهز.</p>
-              <button class="btn btn-primary" id="empty-browse-btn">${Icons.grid()} فتح المعرض</button>
+              <h3>${t('orderPadEmpty')}</h3>
+              <p>${t('orderPadEmptyDesc')}</p>
+              <button class="btn btn-primary" id="empty-browse-btn">${Icons.grid()} ${t('openShowroom')}</button>
             </div>`
           : `<div class="order-layout">
               <div class="card">
                 <div class="card-header">
-                  <h2 class="card-title">المنتجات المختارة (${summary.totalUnits} وحدة)</h2>
-                  <span style="font-size:13px;color:var(--ink-muted);">${summary.lineCount} بند</span>
+                  <h2 class="card-title">${esc(t('selectedItemsTitle', { units: summary.totalUnits }))}</h2>
+                  <span style="font-size:13px;color:var(--ink-muted);">${esc(t('linesCount', { n: summary.lineCount }))}</span>
                 </div>
                 <div>
                   ${state.draft.items
@@ -796,7 +802,7 @@
                             <input type="number" min="0" inputmode="numeric" value="${it.qty}" data-d-inp="${idx}" />
                             <button type="button" data-d-inc="${idx}">${Icons.plus()}</button>
                           </div>
-                          <button class="icon-btn danger" data-d-rem="${idx}" aria-label="حذف البند">${Icons.trash()}</button>
+                          <button class="icon-btn danger" data-d-rem="${idx}" aria-label="${esc(t('remove'))}">${Icons.trash()}</button>
                         </div>
                         <div class="order-line-total">${money(it.qty * it.unitPrice)}</div>
                       </div>`;
@@ -806,10 +812,10 @@
               </div>
 
               <div class="card card-pad" style="display:flex;flex-direction:column;gap:14px;">
-                <h2 class="card-title">ملخص الطلب</h2>
+                <h2 class="card-title">${t('orderSummary')}</h2>
 
                 <div class="form-field">
-                  <label class="form-label">الخصم</label>
+                  <label class="form-label">${t('discount')}</label>
                   <div style="display:grid;grid-template-columns:1fr 96px;gap:8px;">
                     <input class="input tabular" id="draft-discount-val" type="number" min="0" step="0.01" value="${state.draft.discountValue || 0}" />
                     <select class="select" id="draft-discount-type">
@@ -820,27 +826,25 @@
                 </div>
 
                 <div class="form-field">
-                  <label class="form-label">ملاحظات الطلب / تعليمات التوصيل</label>
-                  <textarea class="textarea" id="draft-notes" placeholder="مثال: التوصيل قبل يوم الجمعة، تغليف القطع القابلة للكسر…">${esc(state.draft.notes || '')}</textarea>
+                  <label class="form-label">${t('orderNotes')}</label>
+                  <textarea class="textarea" id="draft-notes" placeholder="${esc(t('orderNotesPh'))}">${esc(state.draft.notes || '')}</textarea>
                 </div>
 
                 <div>
-                  <div class="summary-row"><span>المجموع قبل الضريبة</span><span>${money(summary.subtotal)}</span></div>
-                  ${summary.discountAmount > 0 ? `<div class="summary-row"><span>الخصم</span><span style="color:var(--accent)">-${money(summary.discountAmount)}</span></div>` : ''}
-                  ${summary.taxRate > 0 ? `<div class="summary-row"><span>ضريبة القيمة المضافة / مع"م (${summary.taxRate}%)</span><span>${money(summary.taxAmount)}</span></div>` : ''}
-                  <div class="summary-row total"><span>الإجمالي النهائي</span><span>${money(summary.total)}</span></div>
+                  <div class="summary-row"><span>${t('subtotal')}</span><span>${money(summary.subtotal)}</span></div>
+                  ${summary.discountAmount > 0 ? `<div class="summary-row"><span>${t('discount')}</span><span style="color:var(--accent)">-${money(summary.discountAmount)}</span></div>` : ''}
+                  ${summary.taxRate > 0 ? `<div class="summary-row"><span>${esc(t('vatFull'))} (${summary.taxRate}%)</span><span>${money(summary.taxAmount)}</span></div>` : ''}
+                  <div class="summary-row total"><span>${t('grandTotal')}</span><span>${money(summary.total)}</span></div>
                 </div>
 
                 ${
                   !activeBuyer
-                    ? `<div style="background:var(--warn-soft);color:var(--warn);padding:10px 12px;border-radius:10px;font-size:13px;font-weight:600;">
-                        اختر مشترياً أو أضف ملفاً جديداً لحفظ هذا الطلب في سجله.
-                      </div>`
+                    ? `<div style="background:var(--warn-soft);color:var(--warn);padding:10px 12px;border-radius:10px;font-size:13px;font-weight:600;">${t('selectBuyerWarn')}</div>`
                     : ''
                 }
 
                 <button class="btn btn-primary btn-lg" id="generate-po-btn" style="width:100%;">
-                  ${Icons.fileText()} إصدار أمر الشراء
+                  ${Icons.fileText()} ${t('generatePO')}
                 </button>
               </div>
             </div>`
@@ -852,7 +856,7 @@
     main.querySelector('#back-to-showroom-btn')?.addEventListener('click', () => { state.view = 'showroom'; render(); });
     main.querySelector('#empty-browse-btn')?.addEventListener('click', () => { state.view = 'showroom'; render(); });
     main.querySelector('#clear-draft-btn')?.addEventListener('click', async () => {
-      if (!confirm('هل تريد تفريغ جميع المنتجات من مسودة الطلب؟')) return;
+      if (!confirm(t('confirmClearPad'))) return;
       state.draft.items = [];
       state.draft.discountValue = 0;
       state.draft.notes = '';
@@ -917,7 +921,7 @@
           state.draft.buyerId = created.id;
           await saveDraft();
           await finalizeOrder(created);
-        }, 'أنشئ ملف مشتري لإصدار أمر الشراء');
+        }, t('createBuyerForPO'));
         return;
       }
       await finalizeOrder(buyer);
@@ -961,13 +965,13 @@
     state.draft.notes = '';
     await saveDraft();
 
-    toast(`تم إصدار أمر الشراء ${orderNumber}`);
+    toast(t('toastPOCreated', { num: orderNumber }));
     state.view = 'orders';
     state.activeOrderId = order.id;
     render();
   }
 
-  // ---------- 3: إدارة الكتالوج ----------
+  // ---------- 3: Catalogue Studio ----------
   function renderCatalogue(main) {
     const q = state.catalogueSearch.trim().toLowerCase();
     const filtered = state.products.filter((p) => {
@@ -980,12 +984,12 @@
     main.innerHTML = `
       <div class="page-header">
         <div>
-          <h1 class="page-title">إدارة الكتالوج</h1>
-          <p class="page-subtitle">ارفع الصور، حدّد الأسعار بالشيكل (₪)، نظّم التصنيفات والأنواع</p>
+          <h1 class="page-title">${t('catTitle')}</h1>
+          <p class="page-subtitle">${t('catSub')}</p>
         </div>
         <div class="header-actions">
-          <button class="btn btn-secondary" id="manage-cats-btn">${Icons.tag()} التصنيفات (${state.categories.length})</button>
-          <button class="btn btn-primary" id="new-item-btn">${Icons.plus()} إضافة منتج</button>
+          <button class="btn btn-secondary" id="manage-cats-btn">${Icons.tag()} ${esc(t('categoriesBtn', { n: state.categories.length }))}</button>
+          <button class="btn btn-primary" id="new-item-btn">${Icons.plus()} ${t('addItem')}</button>
         </div>
       </div>
 
@@ -993,11 +997,11 @@
         <div class="search-row">
           <div class="search-box">
             ${Icons.search()}
-            <input id="cat-search" class="search-input" type="search" placeholder="ابحث في الكتالوج بالاسم أو رمز SKU…" value="${esc(state.catalogueSearch)}" />
+            <input id="cat-search" class="search-input" type="search" placeholder="${esc(t('catSearch'))}" value="${esc(state.catalogueSearch)}" />
           </div>
         </div>
         <div class="chip-strip">
-          <button class="chip ${state.catalogueCategory === 'all' ? 'active' : ''}" data-ccat="all">الكل (${state.products.length})</button>
+          <button class="chip ${state.catalogueCategory === 'all' ? 'active' : ''}" data-ccat="all">${t('all')} (${state.products.length})</button>
           ${state.categories
             .map(
               (c) => `<button class="chip ${state.catalogueCategory === c.id ? 'active' : ''}" data-ccat="${esc(c.id)}">
@@ -1013,9 +1017,9 @@
           filtered.length === 0
             ? `<div class="empty-state">
                 <div class="empty-state-icon">${Icons.layers()}</div>
-                <h3>لا توجد منتجات في الكتالوج</h3>
-                <p>أضف أول منتج مع صورة من كاميرا التابلت أو المعرض والسعر والتصنيف.</p>
-                <button class="btn btn-primary" id="empty-cat-add">${Icons.plus()} إضافة منتج</button>
+                <h3>${t('noCatItems')}</h3>
+                <p>${t('noCatItemsDesc')}</p>
+                <button class="btn btn-primary" id="empty-cat-add">${Icons.plus()} ${t('addItem')}</button>
               </div>`
             : `<div class="manage-list">
                 ${filtered
@@ -1032,19 +1036,19 @@
                       <div style="min-width:0;">
                         <div style="font-weight:700;font-size:15px;">${esc(p.name)}</div>
                         <div style="font-size:12.5px;color:var(--ink-muted);">
-                          ${p.sku ? `<span class="ltr">${esc(p.sku)}</span>` : 'بدون رمز'}${vCount ? ` · ${vCount} خيارات` : ''}
+                          ${p.sku ? `<span class="ltr">${esc(p.sku)}</span>` : esc(t('noSku'))}${vCount ? ` · ${esc(t('variantsCount', { n: vCount }))}` : ''}
                         </div>
                       </div>
                       <div class="manage-hide-sm">
-                        ${cat ? `<span class="status-badge" style="background:var(--surface-alt);color:var(--ink)"><span class="chip-dot" style="background:${esc(cat.color)};margin-left:6px;"></span>${esc(cat.name)}</span>` : '<span style="color:var(--ink-muted);font-size:13px;">غير مصنّف</span>'}
+                        ${cat ? `<span class="status-badge" style="background:var(--surface-alt);color:var(--ink)"><span class="chip-dot dot-gap" style="background:${esc(cat.color)};"></span>${esc(cat.name)}</span>` : `<span style="color:var(--ink-muted);font-size:13px;">${t('uncategorized')}</span>`}
                       </div>
                       <div class="manage-hide-sm" style="font-weight:800;font-size:15px;">
-                        ${money(p.price)}<span style="font-weight:500;font-size:12px;color:var(--ink-muted);"> / ${esc(p.unit || 'قطعة')}</span>
+                        ${money(p.price)}<span style="font-weight:500;font-size:12px;color:var(--ink-muted);"> / ${esc(p.unit || t('unitDefault'))}</span>
                       </div>
                       <div style="display:flex;gap:4px;">
-                        <button class="icon-btn" data-edit-prod="${esc(p.id)}" title="تعديل">${Icons.edit()}</button>
-                        <button class="icon-btn" data-dup-prod="${esc(p.id)}" title="نسخ">${Icons.copy()}</button>
-                        <button class="icon-btn danger" data-del-prod="${esc(p.id)}" title="حذف">${Icons.trash()}</button>
+                        <button class="icon-btn" data-edit-prod="${esc(p.id)}" title="${esc(t('edit'))}">${Icons.edit()}</button>
+                        <button class="icon-btn" data-dup-prod="${esc(p.id)}" title="${esc(t('copy'))}">${Icons.copy()}</button>
+                        <button class="icon-btn danger" data-del-prod="${esc(p.id)}" title="${esc(t('delete'))}">${Icons.trash()}</button>
                       </div>
                     </div>`;
                   })
@@ -1083,7 +1087,7 @@
       const copy = {
         ...p,
         id: StoreDB.uid('prod'),
-        name: `${p.name} (نسخة)`,
+        name: `${p.name} ${t('copySuffix')}`,
         sku: p.sku ? `${p.sku}-C` : '',
         variants: (p.variants || []).map((v) => ({ ...v, id: StoreDB.uid('var') })),
         createdAt: Date.now(),
@@ -1091,33 +1095,26 @@
       };
       await StoreDB.put('products', copy);
       state.products.unshift(copy);
-      toast('تم نسخ المنتج');
+      toast(t('toastDuplicated'));
       renderCatalogue(main);
     }));
 
     main.querySelectorAll('[data-del-prod]').forEach((b) => b.addEventListener('click', async () => {
       const p = getProduct(b.dataset.delProd);
-      if (!p || !confirm(`هل تريد حذف "${p.name}" من الكتالوج؟`)) return;
+      if (!p || !confirm(t('confirmDelItem', { name: p.name }))) return;
       await StoreDB.del('products', p.id);
       state.products = state.products.filter((x) => x.id !== p.id);
       state.draft.items = state.draft.items.filter((i) => i.productId !== p.id);
       await saveDraft();
-      toast('تم حذف المنتج');
+      toast(t('toastItemDeleted'));
       renderCatalogue(main);
     }));
   }
 
-  // ---------- نافذة استوديو إزالة الخلفية وتجهيز الصورة للكتالوج ----------
+  // ---------- Studio Background Remover Modal ----------
   function openBgStudioModal(originalSrc, onApply) {
     const { BgStudio } = window;
-    const opts = {
-      tolerance: 32,
-      softness: 1.5,
-      backdrop: 'warm',
-      shadow: true,
-      autoCrop: true,
-      enhance: true
-    };
+    const opts = { tolerance: 32, softness: 1.5, backdrop: 'warm', shadow: true, autoCrop: true, enhance: true };
     let latestOutput = originalSrc;
     let showingOriginal = false;
 
@@ -1129,36 +1126,34 @@
     root.innerHTML = `
       <div class="modal-sheet wide">
         <div class="modal-header">
-          <h2 class="modal-title">استوديو تجهيز الصورة للكتالوج</h2>
-          <button type="button" class="icon-btn" data-bg-close aria-label="إغلاق">${Icons.x()}</button>
+          <h2 class="modal-title">${t('studioTitle')}</h2>
+          <button type="button" class="icon-btn" data-bg-close aria-label="${esc(t('close'))}">${Icons.x()}</button>
         </div>
         <div class="modal-body" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:18px;align-items:start;">
           <div style="display:flex;flex-direction:column;gap:10px;">
             <div style="position:relative;border-radius:14px;overflow:hidden;border:1px solid var(--border);background:var(--surface-alt);aspect-ratio:4/3;">
               <img id="bgs-preview" src="${esc(originalSrc)}" alt="" style="width:100%;height:100%;object-fit:contain;display:block;" />
-              <div id="bgs-busy" style="position:absolute;inset:0;background:rgba(255,255,255,0.72);display:flex;align-items:center;justify-content:center;font-weight:700;color:var(--accent);">جارٍ تجهيز الصورة…</div>
+              <div id="bgs-busy" style="position:absolute;inset:0;background:rgba(255,255,255,0.72);display:flex;align-items:center;justify-content:center;font-weight:700;color:var(--accent);">${t('studioBusy')}</div>
             </div>
             <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
-              <button type="button" class="btn btn-secondary btn-sm" id="bgs-compare-btn">عرض الصورة الأصلية</button>
-              <span style="font-size:12px;color:var(--ink-muted);">يعمل 100% محلياً بدون إنترنت</span>
+              <button type="button" class="btn btn-secondary btn-sm" id="bgs-compare-btn">${t('showOriginal')}</button>
+              <span style="font-size:12px;color:var(--ink-muted);">${t('studioOfflineNote')}</span>
             </div>
           </div>
 
           <div style="display:flex;flex-direction:column;gap:14px;">
             <div class="form-field">
-              <label class="form-label">خلفية الاستوديو</label>
+              <label class="form-label">${t('studioBackdrop')}</label>
               <div style="display:flex;gap:8px;flex-wrap:wrap;">
-                ${Object.entries(BgStudio.BACKDROPS)
-                  .map(
-                    ([k, b]) => `<button type="button" class="chip ${opts.backdrop === k ? 'active' : ''}" data-bgs-bd="${k}">${esc(b.label)}</button>`
-                  )
+                ${Object.keys(BgStudio.BACKDROPS)
+                  .map((k) => `<button type="button" class="chip ${opts.backdrop === k ? 'active' : ''}" data-bgs-bd="${k}">${esc(backdropLabel(k))}</button>`)
                   .join('')}
               </div>
             </div>
 
             <div class="form-field">
               <label class="form-label" style="display:flex;justify-content:space-between;">
-                <span>حساسية إزالة الخلفية</span>
+                <span>${t('studioTol')}</span>
                 <span id="bgs-tol-val" class="ltr">${opts.tolerance}</span>
               </label>
               <input type="range" id="bgs-tol" min="5" max="85" step="1" value="${opts.tolerance}" style="width:100%;accent-color:var(--accent);" />
@@ -1166,7 +1161,7 @@
 
             <div class="form-field">
               <label class="form-label" style="display:flex;justify-content:space-between;">
-                <span>نعومة الحواف</span>
+                <span>${t('studioSoft')}</span>
                 <span id="bgs-soft-val" class="ltr">${opts.softness}</span>
               </label>
               <input type="range" id="bgs-soft" min="0" max="3" step="0.5" value="${opts.softness}" style="width:100%;accent-color:var(--accent);" />
@@ -1175,26 +1170,24 @@
             <div style="display:flex;flex-direction:column;gap:9px;padding-top:4px;border-top:1px solid var(--border);">
               <label style="display:flex;align-items:center;gap:9px;font-size:14px;cursor:pointer;">
                 <input type="checkbox" id="bgs-shadow" checked style="width:18px;height:18px;accent-color:var(--accent);" />
-                ظل استوديو ناعم أسفل المنتج
+                ${t('studioShadow')}
               </label>
               <label style="display:flex;align-items:center;gap:9px;font-size:14px;cursor:pointer;">
                 <input type="checkbox" id="bgs-crop" checked style="width:18px;height:18px;accent-color:var(--accent);" />
-                قص الفراغات وتوسيط المنتج تلقائياً
+                ${t('studioCrop')}
               </label>
               <label style="display:flex;align-items:center;gap:9px;font-size:14px;cursor:pointer;">
                 <input type="checkbox" id="bgs-enhance" checked style="width:18px;height:18px;accent-color:var(--accent);" />
-                تحسين الإضاءة والوضوح تلقائياً
+                ${t('studioEnhance')}
               </label>
             </div>
 
-            <div style="font-size:12px;color:var(--ink-secondary);background:var(--bg);padding:10px 12px;border-radius:10px;line-height:1.55;">
-              لأفضل نتيجة: صوّر المنتج أمام جدار أو طاولة بلون موحّد (أبيض أو فاتح أو رمادي)، وعدّل شريط الحساسية حتى تختفي الخلفية بالكامل.
-            </div>
+            <div style="font-size:12px;color:var(--ink-secondary);background:var(--bg);padding:10px 12px;border-radius:10px;line-height:1.55;">${t('studioTip')}</div>
           </div>
         </div>
         <div class="modal-footer">
-          <button type="button" class="btn btn-secondary" data-bg-close>إلغاء</button>
-          <button type="button" class="btn btn-primary" id="bgs-apply-btn">${Icons.check()} تطبيق الصورة للكتالوج</button>
+          <button type="button" class="btn btn-secondary" data-bg-close>${t('cancel')}</button>
+          <button type="button" class="btn btn-primary" id="bgs-apply-btn">${Icons.check()} ${t('studioApply')}</button>
         </div>
       </div>
     `;
@@ -1212,17 +1205,13 @@
         latestOutput = await BgStudio.processImageToCatalogue(originalSrc, opts);
         if (!showingOriginal) preview.src = latestOutput;
       } catch {
-        toast('تعذرت معالجة الصورة');
+        toast(t('toastPhotoError'));
       } finally {
         busy.style.display = 'none';
       }
     };
 
-    const scheduleRun = () => {
-      clearTimeout(timer);
-      timer = setTimeout(run, 120);
-    };
-
+    const scheduleRun = () => { clearTimeout(timer); timer = setTimeout(run, 120); };
     const close = () => root.remove();
     root.querySelectorAll('[data-bg-close]').forEach((b) => b.addEventListener('click', close));
     root.addEventListener('click', (e) => { if (e.target === root) close(); });
@@ -1232,7 +1221,7 @@
         opts.backdrop = btn.dataset.bgsBd;
         root.querySelectorAll('[data-bgs-bd]').forEach((x) => x.classList.toggle('active', x === btn));
         showingOriginal = false;
-        compareBtn.textContent = 'عرض الصورة الأصلية';
+        compareBtn.textContent = t('showOriginal');
         run();
       })
     );
@@ -1242,13 +1231,11 @@
       root.querySelector('#bgs-tol-val').textContent = opts.tolerance;
       scheduleRun();
     });
-
     root.querySelector('#bgs-soft').addEventListener('input', (e) => {
       opts.softness = Number(e.target.value);
       root.querySelector('#bgs-soft-val').textContent = opts.softness;
       scheduleRun();
     });
-
     root.querySelector('#bgs-shadow').addEventListener('change', (e) => { opts.shadow = e.target.checked; run(); });
     root.querySelector('#bgs-crop').addEventListener('change', (e) => { opts.autoCrop = e.target.checked; run(); });
     root.querySelector('#bgs-enhance').addEventListener('change', (e) => { opts.enhance = e.target.checked; run(); });
@@ -1256,19 +1243,19 @@
     compareBtn.addEventListener('click', () => {
       showingOriginal = !showingOriginal;
       preview.src = showingOriginal ? originalSrc : latestOutput;
-      compareBtn.textContent = showingOriginal ? 'عرض النتيجة المجهّزة' : 'عرض الصورة الأصلية';
+      compareBtn.textContent = showingOriginal ? t('showPolished') : t('showOriginal');
     });
 
     root.querySelector('#bgs-apply-btn').addEventListener('click', () => {
       onApply(latestOutput);
       close();
-      toast('تم تجهيز الصورة للكتالوج');
+      toast(t('toastStudioDone'));
     });
 
     run();
   }
 
-  // ---------- نافذة إضافة / تعديل منتج ----------
+  // ---------- Product Add / Edit Modal ----------
   function openProductFormModal(product) {
     const isEdit = Boolean(product);
     let imageDataUrl = product?.imageDataUrl || '';
@@ -1283,86 +1270,81 @@
             ${imageDataUrl ? `<img src="${esc(imageDataUrl)}" alt="" style="width:100%;height:100%;object-fit:cover;"/>` : Icons.image()}
           </div>
           <div style="display:flex;flex-direction:column;gap:8px;flex:1;min-width:180px;">
-            <div style="font-weight:700;font-size:14px;">صورة المنتج</div>
-            <div style="font-size:12.5px;color:var(--ink-muted);">التقط صورة بكاميرا الآيباد أو اختر من المعرض أو اسحبها هنا. يمكنك إزالة الخلفية وتجهيزها للكتالوج بضغطة واحدة.</div>
+            <div style="font-weight:700;font-size:14px;">${t('productPhoto')}</div>
+            <div style="font-size:12.5px;color:var(--ink-muted);">${t('photoHint')}</div>
             <div style="display:flex;gap:8px;flex-wrap:wrap;">
               <label class="btn btn-secondary btn-sm" style="cursor:pointer;">
-                ${Icons.upload()} رفع صورة
+                ${Icons.upload()} ${t('uploadPhoto')}
                 <input type="file" accept="image/*" id="photo-file-input" class="hidden" />
               </label>
               <label class="btn btn-soft btn-sm" style="cursor:pointer;">
-                ${Icons.camera()} الكاميرا
+                ${Icons.camera()} ${t('cameraBtn')}
                 <input type="file" accept="image/*" capture="environment" id="photo-cam-input" class="hidden" />
               </label>
-              <button type="button" class="btn btn-primary btn-sm ${imageDataUrl ? '' : 'hidden'}" id="studio-polish-btn">${Icons.star()} إزالة الخلفية وتجهيز</button>
-              <button type="button" class="btn btn-ghost btn-sm ${imageDataUrl ? '' : 'hidden'}" id="remove-photo-btn">إزالة</button>
+              <button type="button" class="btn btn-primary btn-sm ${imageDataUrl ? '' : 'hidden'}" id="studio-polish-btn">${Icons.star()} ${t('studioBtn')}</button>
+              <button type="button" class="btn btn-ghost btn-sm ${imageDataUrl ? '' : 'hidden'}" id="remove-photo-btn">${t('remove')}</button>
             </div>
             <label style="display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--ink-secondary);cursor:pointer;margin-top:2px;">
               <input type="checkbox" id="auto-studio-on-upload" style="width:16px;height:16px;accent-color:var(--accent);" />
-              إزالة الخلفية وتجهيز الصورة للكتالوج تلقائياً عند الرفع
+              ${t('autoStudioLabel')}
             </label>
           </div>
         </div>
 
         <div class="form-grid">
           <div class="form-field full">
-            <label class="form-label" for="pf-name">اسم المنتج *</label>
-            <input class="input" id="pf-name" required value="${esc(product?.name || '')}" placeholder="مثال: تيشيرت قطن عضوي ثقيل" />
+            <label class="form-label" for="pf-name">${t('itemName')}</label>
+            <input class="input" id="pf-name" required value="${esc(product?.name || '')}" placeholder="${esc(t('itemNamePh'))}" />
           </div>
-
           <div class="form-field">
-            <label class="form-label" for="pf-price">السعر قبل الضريبة (${esc(state.settings.currencySymbol || '₪')}) *</label>
+            <label class="form-label" for="pf-price">${esc(t('priceBeforeTax', { sym: state.settings.currencySymbol || '₪' }))}</label>
             <input class="input tabular" id="pf-price" type="number" step="0.01" min="0" required value="${product?.price ?? ''}" placeholder="0.00" />
           </div>
-
           <div class="form-field">
-            <label class="form-label" for="pf-unit">وحدة البيع</label>
-            <input class="input" id="pf-unit" list="unit-presets" value="${esc(product?.unit || 'قطعة')}" placeholder="قطعة، صندوق، كرتون…" />
-            <datalist id="unit-presets">${UNIT_PRESETS.map((u) => `<option value="${esc(u)}">`).join('')}</datalist>
+            <label class="form-label" for="pf-unit">${t('unitType')}</label>
+            <input class="input" id="pf-unit" list="unit-presets" value="${esc(product?.unit || t('unitDefault'))}" placeholder="${esc(t('unitPh'))}" />
+            <datalist id="unit-presets">${unitPresets().map((u) => `<option value="${esc(u)}">`).join('')}</datalist>
           </div>
-
           <div class="form-field">
-            <label class="form-label" for="pf-category">التصنيف</label>
+            <label class="form-label" for="pf-category">${t('categoryLabel')}</label>
             <select class="select" id="pf-category">
-              <option value="">غير مصنّف</option>
+              <option value="">${t('uncategorized')}</option>
               ${state.categories.map((c) => `<option value="${esc(c.id)}" ${product?.categoryId === c.id ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}
             </select>
           </div>
-
           <div class="form-field">
-            <label class="form-label" for="pf-sku">رمز المنتج SKU (اختياري)</label>
-            <input class="input ltr" id="pf-sku" value="${esc(product?.sku || '')}" placeholder="APP-101" style="text-align:right" />
+            <label class="form-label" for="pf-sku">${t('skuLabel')}</label>
+            <input class="input ltr align-start" id="pf-sku" value="${esc(product?.sku || '')}" placeholder="APP-101" />
           </div>
-
           <div class="form-field full">
-            <label class="form-label" for="pf-notes">الوصف / الملاحظات (اختياري)</label>
-            <textarea class="textarea" id="pf-notes" placeholder="المقاسات، الخامة، عدد القطع في الصندوق…">${esc(product?.notes || '')}</textarea>
+            <label class="form-label" for="pf-notes">${t('notesLabel')}</label>
+            <textarea class="textarea" id="pf-notes" placeholder="${esc(t('notesPh'))}">${esc(product?.notes || '')}</textarea>
           </div>
         </div>
 
         <div style="border-top:1px solid var(--border);padding-top:14px;">
           <label style="display:flex;align-items:center;gap:10px;font-weight:700;font-size:14px;cursor:pointer;">
             <input type="checkbox" id="pf-has-variants" ${hasVariants ? 'checked' : ''} style="width:18px;height:18px;accent-color:var(--accent);" />
-            يحتوي هذا المنتج على خيارات (مقاسات / ألوان)
+            ${t('hasVariantsLabel')}
           </label>
           <div id="variants-editor" style="margin-top:12px;display:${hasVariants ? 'flex' : 'none'};flex-direction:column;gap:8px;">
             <div style="font-size:12px;color:var(--ink-muted);display:grid;grid-template-columns:1.4fr 1fr 0.8fr 40px;gap:8px;font-weight:700;">
-              <span>اسم الخيار *</span><span>رمز SKU</span><span>سعر خاص</span><span></span>
+              <span>${t('variantOptLabel')}</span><span>${t('variantSkuLabel')}</span><span>${t('variantPriceLabel')}</span><span></span>
             </div>
             <div id="variants-list" style="display:flex;flex-direction:column;gap:8px;"></div>
-            <button type="button" class="btn btn-soft btn-sm" id="add-variant-row-btn" style="align-self:flex-start;">${Icons.plus()} إضافة خيار</button>
+            <button type="button" class="btn btn-soft btn-sm" id="add-variant-row-btn" style="align-self:flex-start;">${Icons.plus()} ${t('addVariant')}</button>
           </div>
         </div>
       </form>
     `;
 
     const footerHtml = `
-      <button type="button" class="btn btn-secondary" data-close-modal>إلغاء</button>
-      <button type="button" class="btn btn-primary" id="save-product-btn">${Icons.check()} ${isEdit ? 'حفظ التعديلات' : 'إضافة إلى الكتالوج'}</button>
+      <button type="button" class="btn btn-secondary" data-close-modal>${t('cancel')}</button>
+      <button type="button" class="btn btn-primary" id="save-product-btn">${Icons.check()} ${isEdit ? t('saveChanges') : t('addToCatalogue')}</button>
     `;
 
     openModal({
-      title: isEdit ? 'تعديل منتج' : 'إضافة منتج جديد',
+      title: isEdit ? t('editProductTitle') : t('newProductTitle'),
       bodyHtml,
       footerHtml,
       wide: true,
@@ -1374,9 +1356,7 @@
         const autoStudioChk = root.querySelector('#auto-studio-on-upload');
 
         function syncPhotoUi() {
-          preview.innerHTML = imageDataUrl
-            ? `<img src="${esc(imageDataUrl)}" alt="" style="width:100%;height:100%;object-fit:cover;"/>`
-            : Icons.image();
+          preview.innerHTML = imageDataUrl ? `<img src="${esc(imageDataUrl)}" alt="" style="width:100%;height:100%;object-fit:cover;"/>` : Icons.image();
           studioBtn?.classList.toggle('hidden', !imageDataUrl);
           removeBtn?.classList.toggle('hidden', !imageDataUrl);
         }
@@ -1387,15 +1367,15 @@
             const compressed = await StoreDB.compressImage(file, 960, 0.88);
             originalImageDataUrl = compressed;
             if (autoStudioChk?.checked && window.BgStudio) {
-              toast('جارٍ إزالة الخلفية وتجهيز الصورة…');
+              toast(t('toastStudioWorking'));
               imageDataUrl = await window.BgStudio.processImageToCatalogue(compressed);
-              toast('تم تجهيز الصورة للكتالوج');
+              toast(t('toastStudioDone'));
             } else {
               imageDataUrl = compressed;
             }
             syncPhotoUi();
           } catch {
-            toast('تعذرت معالجة الصورة');
+            toast(t('toastPhotoError'));
           }
         }
 
@@ -1404,23 +1384,12 @@
         studioBtn?.addEventListener('click', () => {
           const src = originalImageDataUrl || imageDataUrl;
           if (!src || !window.BgStudio) return;
-          openBgStudioModal(src, (polishedUrl) => {
-            imageDataUrl = polishedUrl;
-            syncPhotoUi();
-          });
+          openBgStudioModal(src, (polishedUrl) => { imageDataUrl = polishedUrl; syncPhotoUi(); });
         });
-        removeBtn?.addEventListener('click', () => {
-          imageDataUrl = '';
-          originalImageDataUrl = '';
-          syncPhotoUi();
-        });
+        removeBtn?.addEventListener('click', () => { imageDataUrl = ''; originalImageDataUrl = ''; syncPhotoUi(); });
 
-        ['dragenter', 'dragover'].forEach((evt) =>
-          dropzone.addEventListener(evt, (e) => { e.preventDefault(); dropzone.classList.add('dragover'); })
-        );
-        ['dragleave', 'drop'].forEach((evt) =>
-          dropzone.addEventListener(evt, (e) => { e.preventDefault(); dropzone.classList.remove('dragover'); })
-        );
+        ['dragenter', 'dragover'].forEach((evt) => dropzone.addEventListener(evt, (e) => { e.preventDefault(); dropzone.classList.add('dragover'); }));
+        ['dragleave', 'drop'].forEach((evt) => dropzone.addEventListener(evt, (e) => { e.preventDefault(); dropzone.classList.remove('dragover'); }));
         dropzone.addEventListener('drop', (e) => handleFile(e.dataTransfer.files[0]));
 
         const vToggle = root.querySelector('#pf-has-variants');
@@ -1432,9 +1401,9 @@
             .map(
               (v, i) => `
               <div class="variant-row">
-                <input class="input" data-vl="${i}" placeholder="مثال: أزرق / L" value="${esc(v.label || '')}" />
-                <input class="input ltr" data-vs="${i}" placeholder="اختياري" value="${esc(v.sku || '')}" style="text-align:right" />
-                <input class="input tabular" data-vp="${i}" type="number" step="0.01" min="0" placeholder="الأساسي" value="${v.price ?? ''}" />
+                <input class="input" data-vl="${i}" placeholder="${esc(t('variantPh'))}" value="${esc(v.label || '')}" />
+                <input class="input ltr align-start" data-vs="${i}" placeholder="${esc(t('variantOptPh'))}" value="${esc(v.sku || '')}" />
+                <input class="input tabular" data-vp="${i}" type="number" step="0.01" min="0" placeholder="${esc(t('variantBasePh'))}" value="${v.price ?? ''}" />
                 <button type="button" class="icon-btn danger" data-vdel="${i}">${Icons.trash()}</button>
               </div>`
             )
@@ -1453,35 +1422,27 @@
         vToggle.addEventListener('change', () => {
           hasVariants = vToggle.checked;
           vEditor.style.display = hasVariants ? 'flex' : 'none';
-          if (hasVariants && variants.length === 0) {
-            variants.push({ id: StoreDB.uid('var'), label: '', sku: '', price: null });
-          }
+          if (hasVariants && variants.length === 0) variants.push({ id: StoreDB.uid('var'), label: '', sku: '', price: null });
           renderVariantRows();
         });
-
         root.querySelector('#add-variant-row-btn').addEventListener('click', () => {
           variants.push({ id: StoreDB.uid('var'), label: '', sku: '', price: null });
           renderVariantRows();
         });
-
         renderVariantRows();
 
         root.querySelector('#save-product-btn').addEventListener('click', async () => {
           const name = root.querySelector('#pf-name').value.trim();
           const priceRaw = root.querySelector('#pf-price').value;
-          if (!name || priceRaw === '') {
-            toast('يرجى إدخال اسم المنتج والسعر');
-            return;
-          }
+          if (!name || priceRaw === '') { toast(t('toastNeedNamePrice')); return; }
           const cleanVariants = hasVariants
             ? variants.filter((v) => (v.label || '').trim() !== '').map((v) => ({ ...v, label: v.label.trim() }))
             : [];
-
           const saved = {
             id: product?.id || StoreDB.uid('prod'),
             name,
             price: Math.max(0, Number(priceRaw) || 0),
-            unit: root.querySelector('#pf-unit').value.trim() || 'قطعة',
+            unit: root.querySelector('#pf-unit').value.trim() || t('unitDefault'),
             categoryId: root.querySelector('#pf-category').value || '',
             sku: root.querySelector('#pf-sku').value.trim(),
             notes: root.querySelector('#pf-notes').value.trim(),
@@ -1491,44 +1452,42 @@
             createdAt: product?.createdAt || Date.now(),
             updatedAt: Date.now()
           };
-
           await StoreDB.put('products', saved);
           const idx = state.products.findIndex((x) => x.id === saved.id);
           if (idx !== -1) state.products[idx] = saved;
           else state.products.unshift(saved);
-
           closeModal();
-          toast(isEdit ? 'تم تحديث المنتج' : 'تمت إضافة المنتج للكتالوج');
+          toast(isEdit ? t('toastItemUpdated') : t('toastItemAdded'));
           render();
         });
       }
     });
   }
 
-  // ---------- إدارة التصنيفات ----------
+  // ---------- Categories Manager ----------
   function openCategoriesModal() {
     let selectedColor = CAT_COLORS[0];
 
     function bodyHtml() {
       return `
         <div style="display:flex;gap:8px;margin-bottom:16px;flex-wrap:wrap;">
-          <input class="input" id="new-cat-name" placeholder="اسم التصنيف الجديد…" style="flex:1;min-width:180px;" />
+          <input class="input" id="new-cat-name" placeholder="${esc(t('newCatPh'))}" style="flex:1;min-width:180px;" />
           <select class="select" id="new-cat-color" style="width:110px;">
-            ${CAT_COLORS.map((c, i) => `<option value="${c}" ${i === 0 ? 'selected' : ''}>لون ${i + 1}</option>`).join('')}
+            ${CAT_COLORS.map((c, i) => `<option value="${c}" ${i === 0 ? 'selected' : ''}>${esc(t('colorN', { n: i + 1 }))}</option>`).join('')}
           </select>
-          <button class="btn btn-primary" id="add-cat-btn">${Icons.plus()} إضافة</button>
+          <button class="btn btn-primary" id="add-cat-btn">${Icons.plus()} ${t('add')}</button>
         </div>
         <div style="display:flex;flex-direction:column;gap:8px;">
           ${
             state.categories.length === 0
-              ? `<p style="color:var(--ink-muted);text-align:center;">لا توجد تصنيفات بعد.</p>`
+              ? `<p style="color:var(--ink-muted);text-align:center;">${t('noCatsYet')}</p>`
               : state.categories
                   .map(
                     (c) => `
                   <div style="display:flex;align-items:center;gap:10px;padding:10px 12px;border:1px solid var(--border);border-radius:12px;">
                     <input type="color" value="${esc(c.color || '#145345')}" data-ccolor="${esc(c.id)}" style="width:36px;height:36px;border:none;background:none;cursor:pointer;" />
                     <input class="input" value="${esc(c.name)}" data-cname="${esc(c.id)}" style="flex:1;min-height:38px;" />
-                    <button class="icon-btn danger" data-cdel="${esc(c.id)}" title="حذف التصنيف">${Icons.trash()}</button>
+                    <button class="icon-btn danger" data-cdel="${esc(c.id)}" title="${esc(t('delete'))}">${Icons.trash()}</button>
                   </div>`
                   )
                   .join('')
@@ -1549,18 +1508,16 @@
         mount(root);
         render();
       });
-
       root.querySelectorAll('[data-cname]').forEach((inp) =>
         inp.addEventListener('change', async () => {
           const cat = getCategory(inp.dataset.cname);
           if (!cat || !inp.value.trim()) return;
           cat.name = inp.value.trim();
           await StoreDB.put('categories', cat);
-          toast('تم تغيير اسم التصنيف');
+          toast(t('toastCatRenamed'));
           render();
         })
       );
-
       root.querySelectorAll('[data-ccolor]').forEach((inp) =>
         inp.addEventListener('change', async () => {
           const cat = getCategory(inp.dataset.ccolor);
@@ -1570,11 +1527,10 @@
           render();
         })
       );
-
       root.querySelectorAll('[data-cdel]').forEach((btn) =>
         btn.addEventListener('click', async () => {
           const id = btn.dataset.cdel;
-          if (!confirm('حذف هذا التصنيف؟ ستصبح المنتجات داخله غير مصنّفة.')) return;
+          if (!confirm(t('confirmDelCat'))) return;
           await StoreDB.del('categories', id);
           state.categories = state.categories.filter((c) => c.id !== id);
           root.querySelector('.modal-body').innerHTML = bodyHtml();
@@ -1585,21 +1541,18 @@
     };
 
     openModal({
-      title: 'إدارة التصنيفات',
+      title: t('manageCats'),
       bodyHtml: bodyHtml(),
-      footerHtml: `<button class="btn btn-primary" data-close-modal>تم</button>`,
+      footerHtml: `<button class="btn btn-primary" data-close-modal>${t('done')}</button>`,
       onMount: mount
     });
   }
 
-  // ---------- 4: المشترون ----------
+  // ---------- 4: Buyers ----------
   function renderBuyers(main) {
     if (state.activeBuyerDetailId) {
       const buyer = getBuyer(state.activeBuyerDetailId);
-      if (buyer) {
-        renderBuyerDetail(main, buyer);
-        return;
-      }
+      if (buyer) { renderBuyerDetail(main, buyer); return; }
       state.activeBuyerDetailId = null;
     }
 
@@ -1618,18 +1571,18 @@
     main.innerHTML = `
       <div class="page-header">
         <div>
-          <h1 class="page-title">المشترون</h1>
-          <p class="page-subtitle">ملفات التجار وسجل كامل بكل ما اختاره كل مشترٍ</p>
+          <h1 class="page-title">${t('buyersTitle')}</h1>
+          <p class="page-subtitle">${t('buyersSub')}</p>
         </div>
         <div class="header-actions">
-          <button class="btn btn-primary" id="add-buyer-btn">${Icons.plus()} إضافة مشترٍ</button>
+          <button class="btn btn-primary" id="add-buyer-btn">${Icons.plus()} ${t('addBuyer')}</button>
         </div>
       </div>
 
       <div class="toolbar">
         <div class="search-box">
           ${Icons.search()}
-          <input id="buyer-search" class="search-input" type="search" placeholder="ابحث باسم المتجر، المسؤول، الهاتف، أو ح.פ / ع.م…" value="${esc(state.buyerSearch)}" />
+          <input id="buyer-search" class="search-input" type="search" placeholder="${esc(t('buyerSearch'))}" value="${esc(state.buyerSearch)}" />
         </div>
       </div>
 
@@ -1637,38 +1590,35 @@
         filtered.length === 0
           ? `<div class="card empty-state">
               <div class="empty-state-icon">${Icons.users()}</div>
-              <h3>لا توجد ملفات مشترين بعد</h3>
-              <p>أنشئ ملفاً لكل مشترٍ لتتمكن من الرجوع لاحقاً ومعرفة ما اختاره في كل طلب.</p>
-              <button class="btn btn-primary" id="empty-buyer-add">${Icons.plus()} إضافة مشترٍ</button>
+              <h3>${t('noBuyers')}</h3>
+              <p>${t('noBuyersDesc')}</p>
+              <button class="btn btn-primary" id="empty-buyer-add">${Icons.plus()} ${t('addBuyer')}</button>
             </div>`
           : `<div class="buyer-grid">
               ${filtered
                 .map((b) => {
                   const bOrders = state.orders.filter((o) => o.buyerId === b.id);
                   const totalSpent = bOrders.reduce((s, o) => s + (Number(o.total) || 0), 0);
-                  const totalUnits = bOrders.reduce(
-                    (s, o) => s + (o.items || []).reduce((a, i) => a + (Number(i.qty) || 0), 0),
-                    0
-                  );
+                  const totalUnits = bOrders.reduce((s, o) => s + (o.items || []).reduce((a, i) => a + (Number(i.qty) || 0), 0), 0);
                   return `
                   <div class="buyer-card" data-open-buyer="${esc(b.id)}">
                     <div style="display:flex;align-items:center;gap:12px;">
                       <div class="buyer-avatar" style="width:48px;height:48px;font-size:16px;">${esc(initials(b.company))}</div>
                       <div style="min-width:0;flex:1;">
                         <div style="font-weight:800;font-size:16px;">${esc(b.company)}</div>
-                        <div style="font-size:13px;color:var(--ink-secondary);">${esc(b.contactName || 'بدون اسم مسؤول')}</div>
+                        <div style="font-size:13px;color:var(--ink-secondary);">${esc(b.contactName || t('noContact'))}</div>
                       </div>
                       ${Icons.chevronRight('flip-rtl')}
                     </div>
                     <div style="font-size:13px;color:var(--ink-muted);display:flex;flex-direction:column;gap:3px;">
-                      ${b.phone ? `<span class="ltr" style="text-align:right">${esc(b.phone)}</span>` : ''}
-                      ${b.email ? `<span class="ltr" style="text-align:right">${esc(b.email)}</span>` : ''}
-                      ${b.taxId ? `<span>ح.פ / ع.م: <span class="ltr">${esc(b.taxId)}</span></span>` : ''}
+                      ${b.phone ? `<span class="ltr align-start">${esc(b.phone)}</span>` : ''}
+                      ${b.email ? `<span class="ltr align-start">${esc(b.email)}</span>` : ''}
+                      ${b.taxId ? `<span>${t('taxIdLabel')}: <span class="ltr">${esc(b.taxId)}</span></span>` : ''}
                     </div>
                     <div class="buyer-stats">
-                      <div><div class="stat-value">${bOrders.length}</div><div class="stat-label">الطلبات</div></div>
-                      <div><div class="stat-value">${totalUnits}</div><div class="stat-label">الوحدات</div></div>
-                      <div><div class="stat-value">${money(totalSpent)}</div><div class="stat-label">الإجمالي</div></div>
+                      <div><div class="stat-value">${bOrders.length}</div><div class="stat-label">${t('statOrders')}</div></div>
+                      <div><div class="stat-value">${totalUnits}</div><div class="stat-label">${t('statUnits')}</div></div>
+                      <div><div class="stat-value">${money(totalSpent)}</div><div class="stat-label">${t('statTotal')}</div></div>
                     </div>
                   </div>`;
                 })
@@ -1689,10 +1639,7 @@
     main.querySelector('#add-buyer-btn').addEventListener('click', () => openBuyerFormModal(null));
     main.querySelector('#empty-buyer-add')?.addEventListener('click', () => openBuyerFormModal(null));
     main.querySelectorAll('[data-open-buyer]').forEach((card) =>
-      card.addEventListener('click', () => {
-        state.activeBuyerDetailId = card.dataset.openBuyer;
-        renderBuyers(main);
-      })
+      card.addEventListener('click', () => { state.activeBuyerDetailId = card.dataset.openBuyer; renderBuyers(main); })
     );
   }
 
@@ -1704,7 +1651,7 @@
     bOrders.forEach((o) => {
       (o.items || []).forEach((it) => {
         const key = `${it.name}__${it.variantLabel || ''}`;
-        const prev = itemMap.get(key) || { name: it.name, variantLabel: it.variantLabel || '', sku: it.sku || '', unit: it.unit || 'قطعة', totalQty: 0, totalSpent: 0, lastDate: 0 };
+        const prev = itemMap.get(key) || { name: it.name, variantLabel: it.variantLabel || '', sku: it.sku || '', unit: it.unit || t('unitDefault'), totalQty: 0, totalSpent: 0, lastDate: 0 };
         prev.totalQty += Number(it.qty) || 0;
         prev.totalSpent += (Number(it.qty) || 0) * (Number(it.unitPrice) || 0);
         prev.lastDate = Math.max(prev.lastDate, o.createdAt || 0);
@@ -1716,45 +1663,43 @@
     main.innerHTML = `
       <div class="page-header">
         <div style="display:flex;align-items:center;gap:12px;">
-          <button class="icon-btn" id="back-buyers-btn" title="العودة للمشترين">${Icons.arrowLeft('flip-rtl')}</button>
+          <button class="icon-btn" id="back-buyers-btn" title="${esc(t('buyersTitle'))}">${Icons.arrowLeft('flip-rtl')}</button>
           <div>
             <h1 class="page-title">${esc(buyer.company)}</h1>
-            <p class="page-subtitle">${esc(buyer.contactName || 'ملف مشتري')} · ${bOrders.length} طلبات · إجمالي ${money(totalSpent)}</p>
+            <p class="page-subtitle">${esc(t('buyerProfileSub', { contact: buyer.contactName || t('buyersTitle'), n: bOrders.length, total: moneyPlain(totalSpent) }))}</p>
           </div>
         </div>
         <div class="header-actions">
-          <button class="btn btn-secondary" id="edit-buyer-btn">${Icons.edit()} تعديل الملف</button>
-          <button class="btn btn-primary" id="start-order-for-buyer-btn">${Icons.bag()} بدء طلب جديد</button>
+          <button class="btn btn-secondary" id="edit-buyer-btn">${Icons.edit()} ${t('editProfile')}</button>
+          <button class="btn btn-primary" id="start-order-for-buyer-btn">${Icons.bag()} ${t('startNewOrder')}</button>
         </div>
       </div>
 
       <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:18px;margin-bottom:20px;">
         <div class="card card-pad" style="display:flex;flex-direction:column;gap:8px;">
-          <h2 class="card-title" style="margin-bottom:4px;">بيانات التواصل</h2>
-          <div style="font-size:14px;color:var(--ink-secondary);"><strong>المسؤول:</strong> ${esc(buyer.contactName || '—')}</div>
-          <div style="font-size:14px;color:var(--ink-secondary);"><strong>الهاتف:</strong> <span class="ltr">${esc(buyer.phone || '—')}</span></div>
-          <div style="font-size:14px;color:var(--ink-secondary);"><strong>البريد الإلكتروني:</strong> <span class="ltr">${esc(buyer.email || '—')}</span></div>
-          <div style="font-size:14px;color:var(--ink-secondary);"><strong>العنوان:</strong> ${esc(buyer.address || '—')}</div>
-          ${buyer.taxId ? `<div style="font-size:14px;color:var(--ink-secondary);"><strong>ح.פ / ع.م:</strong> <span class="ltr">${esc(buyer.taxId)}</span></div>` : ''}
+          <h2 class="card-title" style="margin-bottom:4px;">${t('contactDetails')}</h2>
+          <div style="font-size:14px;color:var(--ink-secondary);"><strong>${t('contactLabel')}</strong> ${esc(buyer.contactName || '—')}</div>
+          <div style="font-size:14px;color:var(--ink-secondary);"><strong>${t('phoneLabel')}</strong> <span class="ltr">${esc(buyer.phone || '—')}</span></div>
+          <div style="font-size:14px;color:var(--ink-secondary);"><strong>${t('emailLabel')}</strong> <span class="ltr">${esc(buyer.email || '—')}</span></div>
+          <div style="font-size:14px;color:var(--ink-secondary);"><strong>${t('addressLabel')}</strong> ${esc(buyer.address || '—')}</div>
+          ${buyer.taxId ? `<div style="font-size:14px;color:var(--ink-secondary);"><strong>${t('taxIdLabel')}:</strong> <span class="ltr">${esc(buyer.taxId)}</span></div>` : ''}
         </div>
         <div class="card card-pad" style="display:flex;flex-direction:column;gap:8px;">
-          <h2 class="card-title" style="margin-bottom:4px;">ملاحظات المشتري</h2>
-          <p style="margin:0;color:var(--ink-secondary);font-size:14px;">${esc(buyer.notes || 'لا توجد ملاحظات محفوظة لهذا المشتري بعد.')}</p>
-          <button class="btn btn-danger btn-sm" id="delete-buyer-btn" style="align-self:flex-start;margin-top:auto;">${Icons.trash()} حذف المشتري</button>
+          <h2 class="card-title" style="margin-bottom:4px;">${t('buyerNotes')}</h2>
+          <p style="margin:0;color:var(--ink-secondary);font-size:14px;">${esc(buyer.notes || t('noBuyerNotes'))}</p>
+          <button class="btn btn-danger btn-sm" id="delete-buyer-btn" style="align-self:flex-start;margin-top:auto;">${Icons.trash()} ${t('deleteBuyer')}</button>
         </div>
       </div>
 
       <div class="card" style="margin-bottom:20px;">
-        <div class="card-header">
-          <h2 class="card-title">المنتجات التي اختارها سابقاً (${boughtItems.length})</h2>
-        </div>
+        <div class="card-header"><h2 class="card-title">${esc(t('prevItemsTitle', { n: boughtItems.length }))}</h2></div>
         ${
           boughtItems.length === 0
-            ? `<div class="card-pad" style="color:var(--ink-muted);font-size:14px;">لم يقم هذا المشتري بأي طلب بعد.</div>`
+            ? `<div class="card-pad" style="color:var(--ink-muted);font-size:14px;">${t('noBuyerOrdersYet')}</div>`
             : `<div class="orders-table-wrap">
                 <table class="data-table">
                   <thead>
-                    <tr><th>المنتج</th><th>النوع</th><th style="text-align:left">إجمالي الكمية</th><th style="text-align:left">المبلغ (قبل ض)</th><th>آخر طلب</th></tr>
+                    <tr><th>${t('thItem')}</th><th>${t('thVariant')}</th><th class="align-end">${t('thTotalQty')}</th><th class="align-end">${t('thSpend')}</th><th>${t('thLastOrdered')}</th></tr>
                   </thead>
                   <tbody>
                     ${boughtItems
@@ -1762,8 +1707,8 @@
                         (it) => `<tr style="cursor:default;">
                           <td><strong>${esc(it.name)}</strong>${it.sku ? `<div style="font-size:11.5px;color:var(--ink-muted);" class="ltr">${esc(it.sku)}</div>` : ''}</td>
                           <td>${esc(it.variantLabel || '—')}</td>
-                          <td style="text-align:left;font-weight:700;" class="tabular">${it.totalQty} ${esc(it.unit)}</td>
-                          <td style="text-align:left;font-weight:700;">${money(it.totalSpent)}</td>
+                          <td class="align-end tabular" style="font-weight:700;">${it.totalQty} ${esc(it.unit)}</td>
+                          <td class="align-end" style="font-weight:700;">${money(it.totalSpent)}</td>
                           <td style="color:var(--ink-muted);">${fmtDate(it.lastDate)}</td>
                         </tr>`
                       )
@@ -1775,16 +1720,14 @@
       </div>
 
       <div class="card">
-        <div class="card-header">
-          <h2 class="card-title">سجل الطلبات</h2>
-        </div>
+        <div class="card-header"><h2 class="card-title">${t('orderHistory')}</h2></div>
         ${
           bOrders.length === 0
-            ? `<div class="card-pad" style="color:var(--ink-muted);font-size:14px;">لا توجد طلبات لـ ${esc(buyer.company)} بعد.</div>`
+            ? `<div class="card-pad" style="color:var(--ink-muted);font-size:14px;">${esc(t('noOrdersForBuyer', { name: buyer.company }))}</div>`
             : `<div class="orders-table-wrap">
                 <table class="data-table">
                   <thead>
-                    <tr><th>رقم الطلب</th><th>التاريخ</th><th>الحالة</th><th style="text-align:left">الإجمالي</th><th style="text-align:left">إجراء</th></tr>
+                    <tr><th>${t('thOrderNum')}</th><th>${t('thDate')}</th><th>${t('thStatus')}</th><th class="align-end">${t('statTotal')}</th><th class="align-end">${t('thAction')}</th></tr>
                   </thead>
                   <tbody>
                     ${bOrders
@@ -1793,9 +1736,9 @@
                           <td><strong class="ltr">${esc(o.orderNumber)}</strong></td>
                           <td>${fmtDate(o.createdAt)}</td>
                           <td><span class="status-badge status-${esc(o.status)}">${esc(statusLabel(o.status))}</span></td>
-                          <td style="text-align:left;font-weight:800;">${money(o.total)}</td>
-                          <td style="text-align:left;">
-                            <button class="btn btn-soft btn-sm" data-reorder-id="${esc(o.id)}">${Icons.repeat()} إعادة الطلب</button>
+                          <td class="align-end" style="font-weight:800;">${money(o.total)}</td>
+                          <td class="align-end">
+                            <button class="btn btn-soft btn-sm" data-reorder-id="${esc(o.id)}">${Icons.repeat()} ${t('reorder')}</button>
                           </td>
                         </tr>`
                       )
@@ -1807,10 +1750,7 @@
       </div>
     `;
 
-    main.querySelector('#back-buyers-btn').addEventListener('click', () => {
-      state.activeBuyerDetailId = null;
-      renderBuyers(main);
-    });
+    main.querySelector('#back-buyers-btn').addEventListener('click', () => { state.activeBuyerDetailId = null; renderBuyers(main); });
     main.querySelector('#edit-buyer-btn').addEventListener('click', () => openBuyerFormModal(buyer));
     main.querySelector('#start-order-for-buyer-btn').addEventListener('click', async () => {
       state.draft.buyerId = buyer.id;
@@ -1819,12 +1759,12 @@
       render();
     });
     main.querySelector('#delete-buyer-btn').addEventListener('click', async () => {
-      if (!confirm(`حذف ملف المشتري "${buyer.company}"؟ ستبقى الطلبات السابقة محفوظة.`)) return;
+      if (!confirm(t('confirmDelBuyer', { name: buyer.company }))) return;
       await StoreDB.del('buyers', buyer.id);
       state.buyers = state.buyers.filter((b) => b.id !== buyer.id);
       if (state.draft.buyerId === buyer.id) { state.draft.buyerId = null; await saveDraft(); }
       state.activeBuyerDetailId = null;
-      toast('تم حذف المشتري');
+      toast(t('toastBuyerDeleted'));
       renderBuyers(main);
     });
     main.querySelectorAll('[data-reorder-id]').forEach((btn) =>
@@ -1835,11 +1775,7 @@
       })
     );
     main.querySelectorAll('[data-open-ord]').forEach((row) =>
-      row.addEventListener('click', () => {
-        state.view = 'orders';
-        state.activeOrderId = row.dataset.openOrd;
-        render();
-      })
+      row.addEventListener('click', () => { state.view = 'orders'; state.activeOrderId = row.dataset.openOrd; render(); })
     );
   }
 
@@ -1848,48 +1784,48 @@
     const bodyHtml = `
       <div class="form-grid">
         <div class="form-field full">
-          <label class="form-label" for="bf-company">اسم المتجر / الشركة *</label>
-          <input class="input" id="bf-company" required value="${esc(buyer?.company || '')}" placeholder="مثال: متجر الشمال للتجارة" />
+          <label class="form-label" for="bf-company">${t('companyName')}</label>
+          <input class="input" id="bf-company" required value="${esc(buyer?.company || '')}" placeholder="${esc(t('companyPh'))}" />
         </div>
         <div class="form-field">
-          <label class="form-label" for="bf-contact">اسم المسؤول</label>
-          <input class="input" id="bf-contact" value="${esc(buyer?.contactName || '')}" placeholder="الاسم الكامل" />
+          <label class="form-label" for="bf-contact">${t('contactPerson')}</label>
+          <input class="input" id="bf-contact" value="${esc(buyer?.contactName || '')}" placeholder="${esc(t('contactPh'))}" />
         </div>
         <div class="form-field">
-          <label class="form-label" for="bf-phone">الهاتف / واتساب</label>
-          <input class="input ltr" id="bf-phone" type="tel" value="${esc(buyer?.phone || '')}" placeholder="+972 50-000-0000" style="text-align:right" />
+          <label class="form-label" for="bf-phone">${t('phoneWhatsapp')}</label>
+          <input class="input ltr align-start" id="bf-phone" type="tel" value="${esc(buyer?.phone || '')}" placeholder="+972 50-000-0000" />
         </div>
         <div class="form-field">
-          <label class="form-label" for="bf-email">البريد الإلكتروني</label>
-          <input class="input ltr" id="bf-email" type="email" value="${esc(buyer?.email || '')}" placeholder="buyer@store.co.il" style="text-align:right" />
+          <label class="form-label" for="bf-email">${t('emailField')}</label>
+          <input class="input ltr align-start" id="bf-email" type="email" value="${esc(buyer?.email || '')}" placeholder="buyer@store.co.il" />
         </div>
         <div class="form-field">
-          <label class="form-label" for="bf-tax">ح.פ / ع.م (رقم المشتغل / الشركة)</label>
-          <input class="input ltr" id="bf-tax" value="${esc(buyer?.taxId || '')}" placeholder="515000000" style="text-align:right" />
+          <label class="form-label" for="bf-tax">${t('taxIdField')}</label>
+          <input class="input ltr align-start" id="bf-tax" value="${esc(buyer?.taxId || '')}" placeholder="515000000" />
         </div>
         <div class="form-field full">
-          <label class="form-label" for="bf-address">عنوان التوصيل</label>
-          <input class="input" id="bf-address" value="${esc(buyer?.address || '')}" placeholder="الشارع، المدينة" />
+          <label class="form-label" for="bf-address">${t('deliveryAddr')}</label>
+          <input class="input" id="bf-address" value="${esc(buyer?.address || '')}" placeholder="${esc(t('addrPh'))}" />
         </div>
         <div class="form-field full">
-          <label class="form-label" for="bf-notes">ملاحظات (أوقات التوصيل، التفضيلات…)</label>
+          <label class="form-label" for="bf-notes">${t('buyerNotesField')}</label>
           <textarea class="textarea" id="bf-notes">${esc(buyer?.notes || '')}</textarea>
         </div>
       </div>
     `;
     const footerHtml = `
-      <button class="btn btn-secondary" data-close-modal>إلغاء</button>
-      <button class="btn btn-primary" id="save-buyer-btn">${Icons.check()} ${isEdit ? 'حفظ الملف' : 'إنشاء المشتري'}</button>
+      <button class="btn btn-secondary" data-close-modal>${t('cancel')}</button>
+      <button class="btn btn-primary" id="save-buyer-btn">${Icons.check()} ${isEdit ? t('saveProfile') : t('createBuyer')}</button>
     `;
 
     openModal({
-      title: customTitle || (isEdit ? 'تعديل ملف المشتري' : 'ملف مشترٍ جديد'),
+      title: customTitle || (isEdit ? t('editBuyerTitle') : t('newBuyerTitle')),
       bodyHtml,
       footerHtml,
       onMount: (root) => {
         root.querySelector('#save-buyer-btn').addEventListener('click', async () => {
           const company = root.querySelector('#bf-company').value.trim();
-          if (!company) { toast('يرجى إدخال اسم المتجر أو الشركة'); return; }
+          if (!company) { toast(t('toastNeedCompany')); return; }
           const saved = {
             id: buyer?.id || StoreDB.uid('buyer'),
             company,
@@ -1906,10 +1842,9 @@
           const idx = state.buyers.findIndex((b) => b.id === saved.id);
           if (idx !== -1) state.buyers[idx] = saved;
           else state.buyers.push(saved);
-          state.buyers.sort((a, b) => a.company.localeCompare(b.company, 'ar'));
-
+          state.buyers.sort((a, b) => a.company.localeCompare(b.company));
           closeModal();
-          toast(isEdit ? 'تم تحديث ملف المشتري' : 'تم إنشاء ملف المشتري');
+          toast(isEdit ? t('toastBuyerUpdated') : t('toastBuyerCreated'));
           if (onSaved) await onSaved(saved);
           else render();
         });
@@ -1924,12 +1859,12 @@
     state.draft.discountValue = order.discountValue || 0;
     state.draft.notes = order.notes || '';
     await saveDraft();
-    toast(`تم نسخ ${order.orderNumber} إلى مسودة الطلب`);
+    toast(t('toastLoadedDraft', { num: order.orderNumber }));
     state.view = 'order';
     render();
   }
 
-  // ---------- 5: الطلبات ومستند أمر الشراء ----------
+  // ---------- 5: Orders & PO ----------
   function buildPOHtml(order) {
     const s = state.settings;
     const b = order.buyerSnapshot || {};
@@ -1941,36 +1876,36 @@
             <div style="font-size:13px;color:#52525B;line-height:1.6;">
               ${s.sellerName ? `${esc(s.sellerName)}<br/>` : ''}
               ${s.address ? `${esc(s.address)}<br/>` : ''}
-              ${s.taxId ? `ح.פ / ع.م: <span class="ltr">${esc(s.taxId)}</span><br/>` : ''}
+              ${s.taxId ? `${t('taxIdLabel')}: <span class="ltr">${esc(s.taxId)}</span><br/>` : ''}
               ${s.phone ? `<span class="ltr">${esc(s.phone)}</span> ` : ''}${s.email ? `· <span class="ltr">${esc(s.email)}</span>` : ''}
             </div>
           </div>
-          <div style="text-align:left;">
-            <div class="po-label">أمر شراء</div>
+          <div class="align-end">
+            <div class="po-label">${t('poHeading')}</div>
             <div class="po-title ltr">${esc(order.orderNumber)}</div>
-            <div style="font-size:13px;color:#52525B;margin-top:4px;">التاريخ: ${fmtDate(order.createdAt)}</div>
+            <div style="font-size:13px;color:#52525B;margin-top:4px;">${t('thDate')}: ${fmtDate(order.createdAt)}</div>
             <div style="margin-top:6px;"><span class="status-badge status-${esc(order.status)}">${esc(statusLabel(order.status))}</span></div>
           </div>
         </div>
 
         <div class="po-meta-grid">
           <div>
-            <div class="po-label">المشتري</div>
+            <div class="po-label">${t('poBuyer')}</div>
             <div style="font-weight:800;font-size:15.5px;">${esc(b.company || '—')}</div>
             <div style="font-size:13px;color:#52525B;line-height:1.6;">
-              ${b.contactName ? `عناية: ${esc(b.contactName)}<br/>` : ''}
+              ${b.contactName ? `${t('poAttn')} ${esc(b.contactName)}<br/>` : ''}
               ${b.address ? `${esc(b.address)}<br/>` : ''}
               ${b.phone ? `<span class="ltr">${esc(b.phone)}</span><br/>` : ''}
               ${b.email ? `<span class="ltr">${esc(b.email)}</span><br/>` : ''}
-              ${b.taxId ? `ح.פ / ع.م: <span class="ltr">${esc(b.taxId)}</span>` : ''}
+              ${b.taxId ? `${t('taxIdLabel')}: <span class="ltr">${esc(b.taxId)}</span>` : ''}
             </div>
           </div>
           <div>
-            <div class="po-label">تفاصيل الطلب</div>
+            <div class="po-label">${t('poDetails')}</div>
             <div style="font-size:13.5px;color:#52525B;line-height:1.7;">
-              عدد البنود: <strong>${(order.items || []).length}</strong><br/>
-              إجمالي الوحدات: <strong>${(order.items || []).reduce((a, i) => a + (Number(i.qty) || 0), 0)}</strong><br/>
-              العملة: <strong>شيكل جديد (${esc(s.currencyCode || 'ILS')})</strong>
+              ${t('poLines')} <strong>${(order.items || []).length}</strong><br/>
+              ${t('poUnits')} <strong>${(order.items || []).reduce((a, i) => a + (Number(i.qty) || 0), 0)}</strong><br/>
+              ${t('poCurrency')} <strong>${t('currencyName')} (${esc(s.currencyCode || 'ILS')})</strong>
             </div>
           </div>
         </div>
@@ -1979,11 +1914,11 @@
           <thead>
             <tr>
               <th>#</th>
-              <th>وصف المنتج</th>
+              <th>${t('poDesc')}</th>
               <th>SKU</th>
-              <th class="num">الكمية</th>
-              <th class="num">سعر الوحدة</th>
-              <th class="num">المبلغ</th>
+              <th class="num">${t('poQty')}</th>
+              <th class="num">${t('poUnitPrice')}</th>
+              <th class="num">${t('poAmount')}</th>
             </tr>
           </thead>
           <tbody>
@@ -2007,18 +1942,18 @@
         </table>
 
         <div class="po-totals">
-          <div class="summary-row"><span>المجموع قبل الضريبة</span><span>${money(order.subtotal)}</span></div>
-          ${order.discountAmount > 0 ? `<div class="summary-row"><span>الخصم${order.discountType === 'percent' ? ` (${order.discountValue}%)` : ''}</span><span>-${money(order.discountAmount)}</span></div>` : ''}
-          ${order.taxAmount > 0 ? `<div class="summary-row"><span>ضريبة القيمة المضافة / مع"م (${order.taxRate}%)</span><span>${money(order.taxAmount)}</span></div>` : ''}
-          <div class="summary-row total"><span>الإجمالي شامل الضريبة</span><span>${money(order.total)}</span></div>
+          <div class="summary-row"><span>${t('subtotal')}</span><span>${money(order.subtotal)}</span></div>
+          ${order.discountAmount > 0 ? `<div class="summary-row"><span>${t('discount')}${order.discountType === 'percent' ? ` (${order.discountValue}%)` : ''}</span><span>-${money(order.discountAmount)}</span></div>` : ''}
+          ${order.taxAmount > 0 ? `<div class="summary-row"><span>${esc(t('vatFull'))} (${order.taxRate}%)</span><span>${money(order.taxAmount)}</span></div>` : ''}
+          <div class="summary-row total"><span>${t('grandTotalIncl')}</span><span>${money(order.total)}</span></div>
         </div>
 
-        ${order.notes ? `<div style="margin-top:20px;padding:12px 14px;background:#F6F5F1;border-radius:10px;font-size:13px;"><strong>ملاحظات:</strong> ${esc(order.notes)}</div>` : ''}
-        ${s.terms ? `<div style="margin-top:14px;font-size:11.5px;color:#71717A;line-height:1.6;"><strong>الشروط:</strong> ${esc(s.terms)}</div>` : ''}
+        ${order.notes ? `<div style="margin-top:20px;padding:12px 14px;background:#F6F5F1;border-radius:10px;font-size:13px;"><strong>${t('poNotes')}</strong> ${esc(order.notes)}</div>` : ''}
+        ${s.terms ? `<div style="margin-top:14px;font-size:11.5px;color:#71717A;line-height:1.6;"><strong>${t('poTerms')}</strong> ${esc(s.terms)}</div>` : ''}
 
         <div class="po-signatures">
-          <div class="po-sig-line">توقيع المشتري / التاريخ</div>
-          <div class="po-sig-line">توقيع البائع / التاريخ</div>
+          <div class="po-sig-line">${t('poBuyerSig')}</div>
+          <div class="po-sig-line">${t('poSellerSig')}</div>
         </div>
       </article>
     `;
@@ -2027,10 +1962,7 @@
   function renderOrders(main) {
     if (state.activeOrderId) {
       const ord = state.orders.find((o) => o.id === state.activeOrderId);
-      if (ord) {
-        renderOrderDetail(main, ord);
-        return;
-      }
+      if (ord) { renderOrderDetail(main, ord); return; }
       state.activeOrderId = null;
     }
 
@@ -2049,24 +1981,24 @@
     main.innerHTML = `
       <div class="page-header">
         <div>
-          <h1 class="page-title">أوامر الشراء</h1>
-          <p class="page-subtitle">تابع حالة الطلبات، صدّر ملف PDF، أو شارك عبر واتساب والبريد</p>
+          <h1 class="page-title">${t('ordersTitle')}</h1>
+          <p class="page-subtitle">${t('ordersSub')}</p>
         </div>
         <div class="header-actions">
-          <button class="btn btn-primary" id="new-ord-showroom-btn">${Icons.plus()} طلب جديد</button>
+          <button class="btn btn-primary" id="new-ord-showroom-btn">${Icons.plus()} ${t('newOrder')}</button>
         </div>
       </div>
 
       <div class="toolbar">
         <div class="search-box">
           ${Icons.search()}
-          <input id="order-search" class="search-input" type="search" placeholder="ابحث برقم الطلب أو اسم المشتري…" value="${esc(state.orderSearch)}" />
+          <input id="order-search" class="search-input" type="search" placeholder="${esc(t('orderSearch'))}" value="${esc(state.orderSearch)}" />
         </div>
         <div class="chip-strip">
-          <button class="chip ${state.orderStatusFilter === 'all' ? 'active' : ''}" data-ostatus="all">الكل (${state.orders.length})</button>
+          <button class="chip ${state.orderStatusFilter === 'all' ? 'active' : ''}" data-ostatus="all">${t('all')} (${state.orders.length})</button>
           ${STATUSES.map((st) => {
             const count = state.orders.filter((o) => o.status === st).length;
-            return `<button class="chip ${state.orderStatusFilter === st ? 'active' : ''}" data-ostatus="${st}">${statusLabel(st)} (${count})</button>`;
+            return `<button class="chip ${state.orderStatusFilter === st ? 'active' : ''}" data-ostatus="${st}">${esc(statusLabel(st))} (${count})</button>`;
           }).join('')}
         </div>
       </div>
@@ -2076,20 +2008,20 @@
           filtered.length === 0
             ? `<div class="empty-state">
                 <div class="empty-state-icon">${Icons.fileText()}</div>
-                <h3>لا توجد أوامر شراء بعد</h3>
-                <p>اختر منتجات لمشترٍ من المعرض واضغط على «إصدار أمر الشراء».</p>
-                <button class="btn btn-primary" id="empty-ord-btn">${Icons.grid()} فتح المعرض</button>
+                <h3>${t('noOrders')}</h3>
+                <p>${t('noOrdersDesc')}</p>
+                <button class="btn btn-primary" id="empty-ord-btn">${Icons.grid()} ${t('openShowroom')}</button>
               </div>`
             : `<div class="orders-table-wrap">
                 <table class="data-table">
                   <thead>
                     <tr>
-                      <th>رقم الطلب</th>
-                      <th>المشتري</th>
-                      <th>التاريخ</th>
-                      <th>الوحدات</th>
-                      <th>الحالة</th>
-                      <th style="text-align:left;">الإجمالي (شامل مع"م)</th>
+                      <th>${t('thOrderNum')}</th>
+                      <th>${t('thBuyer')}</th>
+                      <th>${t('thDate')}</th>
+                      <th>${t('thUnits')}</th>
+                      <th>${t('thStatus')}</th>
+                      <th class="align-end">${t('thTotalIncl')}</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -2105,7 +2037,7 @@
                           <td>${fmtDate(o.createdAt)}</td>
                           <td class="tabular">${units}</td>
                           <td><span class="status-badge status-${esc(o.status)}">${esc(statusLabel(o.status))}</span></td>
-                          <td style="text-align:left;font-weight:800;">${money(o.total)}</td>
+                          <td class="align-end" style="font-weight:800;">${money(o.total)}</td>
                         </tr>`;
                       })
                       .join('')}
@@ -2126,18 +2058,12 @@
     });
 
     main.querySelectorAll('[data-ostatus]').forEach((b) =>
-      b.addEventListener('click', () => {
-        state.orderStatusFilter = b.dataset.ostatus;
-        renderOrders(main);
-      })
+      b.addEventListener('click', () => { state.orderStatusFilter = b.dataset.ostatus; renderOrders(main); })
     );
     main.querySelector('#new-ord-showroom-btn').addEventListener('click', () => { state.view = 'showroom'; render(); });
     main.querySelector('#empty-ord-btn')?.addEventListener('click', () => { state.view = 'showroom'; render(); });
     main.querySelectorAll('[data-view-ord]').forEach((row) =>
-      row.addEventListener('click', () => {
-        state.activeOrderId = row.dataset.viewOrd;
-        renderOrders(main);
-      })
+      row.addEventListener('click', () => { state.activeOrderId = row.dataset.viewOrd; renderOrders(main); })
     );
   }
 
@@ -2145,12 +2071,12 @@
     const shareText = formatOrderShareText(order);
     const phoneDigits = (order.buyerSnapshot?.phone || '').replace(/[^\d]/g, '');
     const waUrl = `https://wa.me/${phoneDigits}?text=${encodeURIComponent(shareText)}`;
-    const mailUrl = `mailto:${encodeURIComponent(order.buyerSnapshot?.email || '')}?subject=${encodeURIComponent(`${state.settings.storeName} - أمر شراء ${order.orderNumber}`)}&body=${encodeURIComponent(shareText)}`;
+    const mailUrl = `mailto:${encodeURIComponent(order.buyerSnapshot?.email || '')}?subject=${encodeURIComponent(t('shareOrderHeader', { store: state.settings.storeName, num: order.orderNumber }))}&body=${encodeURIComponent(shareText)}`;
 
     main.innerHTML = `
       <div class="page-header">
         <div style="display:flex;align-items:center;gap:12px;">
-          <button class="icon-btn" id="back-orders-btn" title="العودة للطلبات">${Icons.arrowLeft('flip-rtl')}</button>
+          <button class="icon-btn" id="back-orders-btn" title="${esc(t('ordersTitle'))}">${Icons.arrowLeft('flip-rtl')}</button>
           <div>
             <h1 class="page-title ltr">${esc(order.orderNumber)}</h1>
             <p class="page-subtitle">${esc(order.buyerSnapshot?.company || '')} · ${fmtDate(order.createdAt)}</p>
@@ -2158,178 +2084,168 @@
         </div>
         <div class="header-actions">
           <select class="select" id="po-status-select" style="width:auto;min-height:44px;font-weight:700;">
-            ${STATUSES.map((st) => `<option value="${st}" ${order.status === st ? 'selected' : ''}>${statusLabel(st)}</option>`).join('')}
+            ${STATUSES.map((st) => `<option value="${st}" ${order.status === st ? 'selected' : ''}>${esc(statusLabel(st))}</option>`).join('')}
           </select>
-          <button class="btn btn-primary" id="po-print-btn">${Icons.printer()} طباعة / PDF</button>
-          <a class="btn btn-secondary" href="${waUrl}" target="_blank" rel="noopener">${Icons.message()} واتساب</a>
-          <a class="btn btn-secondary" href="${mailUrl}">${Icons.mail()} بريد إلكتروني</a>
-          <button class="btn btn-soft" id="po-copy-btn">${Icons.copy()} نسخ</button>
+          <button class="btn btn-primary" id="po-print-btn">${Icons.printer()} ${t('printPdf')}</button>
+          <a class="btn btn-secondary" href="${waUrl}" target="_blank" rel="noopener">${Icons.message()} ${t('whatsapp')}</a>
+          <a class="btn btn-secondary" href="${mailUrl}">${Icons.mail()} ${t('emailBtn')}</a>
+          <button class="btn btn-soft" id="po-copy-btn">${Icons.copy()} ${t('copy')}</button>
         </div>
       </div>
 
       ${buildPOHtml(order)}
 
       <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:18px;flex-wrap:wrap;">
-        <button class="btn btn-secondary" id="po-reorder-btn">${Icons.repeat()} نسخ إلى مسودة الطلب</button>
-        <button class="btn btn-danger" id="po-delete-btn">${Icons.trash()} حذف الطلب</button>
+        <button class="btn btn-secondary" id="po-reorder-btn">${Icons.repeat()} ${t('copyToPad')}</button>
+        <button class="btn btn-danger" id="po-delete-btn">${Icons.trash()} ${t('deleteOrder')}</button>
       </div>
     `;
 
-    main.querySelector('#back-orders-btn').addEventListener('click', () => {
-      state.activeOrderId = null;
-      renderOrders(main);
-    });
-
+    main.querySelector('#back-orders-btn').addEventListener('click', () => { state.activeOrderId = null; renderOrders(main); });
     main.querySelector('#po-status-select').addEventListener('change', async (e) => {
       order.status = e.target.value;
       order.updatedAt = Date.now();
       await StoreDB.put('orders', order);
-      toast(`تم تغيير الحالة إلى: ${statusLabel(order.status)}`);
+      toast(t('toastStatusChanged', { status: statusLabel(order.status) }));
       renderOrderDetail(main, order);
     });
-
     main.querySelector('#po-print-btn').addEventListener('click', () => {
       document.getElementById('print-root').innerHTML = buildPOHtml(order);
       window.print();
     });
-
     main.querySelector('#po-copy-btn').addEventListener('click', async () => {
-      try {
-        await navigator.clipboard.writeText(shareText);
-        toast('تم نسخ ملخص الطلب');
-      } catch {
-        toast('تعذر النسخ التلقائي');
-      }
+      try { await navigator.clipboard.writeText(shareText); toast(t('toastCopied')); }
+      catch { toast(t('toastCopyFail')); }
     });
-
     main.querySelector('#po-reorder-btn').addEventListener('click', () => copyOrderToDraft(order));
-
     main.querySelector('#po-delete-btn').addEventListener('click', async () => {
-      if (!confirm(`هل تريد حذف أمر الشراء ${order.orderNumber}؟`)) return;
+      if (!confirm(t('confirmDelOrder', { num: order.orderNumber }))) return;
       await StoreDB.del('orders', order.id);
       state.orders = state.orders.filter((o) => o.id !== order.id);
       state.activeOrderId = null;
-      toast('تم حذف الطلب');
+      toast(t('toastOrderDeleted'));
       renderOrders(main);
     });
   }
 
-  // ---------- 6: الإعدادات والنسخ الاحتياطي ----------
+  // ---------- 6: Settings ----------
   function renderSettings(main) {
     const s = state.settings;
     main.innerHTML = `
       <div class="page-header">
         <div>
-          <h1 class="page-title">الإعدادات والنسخ الاحتياطي</h1>
-          <p class="page-subtitle">تخصيص بيانات المتجر، العملة (شيكل ₪)، ضريبة القيمة المضافة (مع"م 18%)، وتثبيت التطبيق</p>
+          <h1 class="page-title">${t('settingsTitle')}</h1>
+          <p class="page-subtitle">${t('settingsSub')}</p>
         </div>
       </div>
 
       <div class="settings-grid">
         <div class="card card-pad" style="display:flex;flex-direction:column;gap:14px;">
-          <h2 class="card-title">بيانات المتجر وترويسة أمر الشراء</h2>
+          <h2 class="card-title">${t('langCardTitle')}</h2>
+          <p style="margin:0;color:var(--ink-secondary);font-size:14px;">${t('langCardDesc')}</p>
+          <div>${renderLangSwitcher('full')}</div>
+        </div>
+
+        <div class="card card-pad" style="display:flex;flex-direction:column;gap:14px;">
+          <h2 class="card-title">${t('storeCardTitle')}</h2>
           <div class="form-grid">
             <div class="form-field full">
-              <label class="form-label" for="st-name">اسم المتجر / الشركة</label>
+              <label class="form-label" for="st-name">${t('storeNameField')}</label>
               <input class="input" id="st-name" value="${esc(s.storeName)}" />
             </div>
             <div class="form-field">
-              <label class="form-label" for="st-seller">اسم التاجر / المندوب</label>
+              <label class="form-label" for="st-seller">${t('sellerNameField')}</label>
               <input class="input" id="st-seller" value="${esc(s.sellerName)}" />
             </div>
             <div class="form-field">
-              <label class="form-label" for="st-taxid">ح.פ / ع.م البائع</label>
-              <input class="input ltr" id="st-taxid" value="${esc(s.taxId || '')}" placeholder="516000000" style="text-align:right" />
+              <label class="form-label" for="st-taxid">${t('sellerTaxField')}</label>
+              <input class="input ltr align-start" id="st-taxid" value="${esc(s.taxId || '')}" placeholder="516000000" />
             </div>
             <div class="form-field">
-              <label class="form-label" for="st-phone">الهاتف / واتساب</label>
-              <input class="input ltr" id="st-phone" value="${esc(s.phone)}" style="text-align:right" />
+              <label class="form-label" for="st-phone">${t('phoneWhatsapp')}</label>
+              <input class="input ltr align-start" id="st-phone" value="${esc(s.phone)}" />
             </div>
             <div class="form-field">
-              <label class="form-label" for="st-email">البريد الإلكتروني</label>
-              <input class="input ltr" id="st-email" value="${esc(s.email)}" style="text-align:right" />
+              <label class="form-label" for="st-email">${t('emailField')}</label>
+              <input class="input ltr align-start" id="st-email" value="${esc(s.email)}" />
             </div>
             <div class="form-field full">
-              <label class="form-label" for="st-address">العنوان</label>
+              <label class="form-label" for="st-address">${t('deliveryAddr')}</label>
               <input class="input" id="st-address" value="${esc(s.address)}" />
             </div>
             <div class="form-field">
-              <label class="form-label" for="st-curr-sym">رمز العملة</label>
+              <label class="form-label" for="st-curr-sym">${t('currSymField')}</label>
               <input class="input" id="st-curr-sym" value="${esc(s.currencySymbol)}" placeholder="₪" />
             </div>
             <div class="form-field">
-              <label class="form-label" for="st-curr-code">كود العملة</label>
-              <input class="input ltr" id="st-curr-code" value="${esc(s.currencyCode)}" placeholder="ILS" style="text-align:right" />
+              <label class="form-label" for="st-curr-code">${t('currCodeField')}</label>
+              <input class="input ltr align-start" id="st-curr-code" value="${esc(s.currencyCode)}" placeholder="ILS" />
             </div>
             <div class="form-field">
-              <label class="form-label" for="st-tax">ضريبة القيمة المضافة / مع"م (%)</label>
+              <label class="form-label" for="st-tax">${t('taxRateField')}</label>
               <input class="input tabular" id="st-tax" type="number" min="0" step="0.01" value="${s.taxRate ?? 18}" />
             </div>
             <div class="form-field">
-              <label class="form-label" for="st-prefix">بادئة رقم الطلب</label>
-              <input class="input ltr" id="st-prefix" value="${esc(s.orderPrefix || 'PO')}" style="text-align:right" />
+              <label class="form-label" for="st-prefix">${t('prefixField')}</label>
+              <input class="input ltr align-start" id="st-prefix" value="${esc(s.orderPrefix || 'PO')}" />
             </div>
             <div class="form-field full">
-              <label class="form-label" for="st-terms">الشروط الافتراضية على أمر الشراء</label>
+              <label class="form-label" for="st-terms">${t('termsField')}</label>
               <textarea class="textarea" id="st-terms">${esc(s.terms || '')}</textarea>
             </div>
           </div>
-          <button class="btn btn-primary" id="save-settings-btn" style="align-self:flex-start;">${Icons.check()} حفظ الإعدادات</button>
+          <button class="btn btn-primary" id="save-settings-btn" style="align-self:flex-start;">${Icons.check()} ${t('saveSettings')}</button>
         </div>
 
         <div class="card card-pad" style="display:flex;flex-direction:column;gap:16px;">
-          <h2 class="card-title">البيانات المحلية والنسخ الاحتياطي</h2>
-          <p style="margin:0;color:var(--ink-secondary);font-size:14px;">
-            جميع البيانات محفوظة <strong>محلياً على هذا التابلت</strong> (IndexedDB) بما يشمل صور المنتجات، ملفات المشترين، وأوامر الشراء. احفظ نسخة احتياطية JSON بانتظام لنقل البيانات بين الأجهزة.
-          </p>
+          <h2 class="card-title">${t('backupCardTitle')}</h2>
+          <p style="margin:0;color:var(--ink-secondary);font-size:14px;">${t('backupDesc')}</p>
           <div style="display:flex;flex-direction:column;gap:10px;">
-            <button class="btn btn-primary" id="export-backup-btn">${Icons.download()} تصدير نسخة احتياطية (.json)</button>
+            <button class="btn btn-primary" id="export-backup-btn">${Icons.download()} ${t('exportBackup')}</button>
             <label class="btn btn-secondary" style="cursor:pointer;">
-              ${Icons.upload()} استعادة من نسخة احتياطية (.json)
+              ${Icons.upload()} ${t('restoreBackup')}
               <input type="file" accept="application/json,.json" id="import-backup-input" class="hidden" />
             </label>
           </div>
-
           <div style="border-top:1px solid var(--border);padding-top:16px;margin-top:6px;">
-            <div class="form-label" style="margin-bottom:8px;">المخزون المحلي الحالي</div>
+            <div class="form-label" style="margin-bottom:8px;">${t('localInventory')}</div>
             <div style="font-size:13.5px;color:var(--ink-secondary);line-height:1.8;">
-              عدد المنتجات: <strong>${state.products.length}</strong><br/>
-              التصنيفات: <strong>${state.categories.length}</strong><br/>
-              ملفات المشترين: <strong>${state.buyers.length}</strong><br/>
-              أوامر الشراء المحفوظة: <strong>${state.orders.length}</strong>
+              ${t('invProducts')} <strong>${state.products.length}</strong><br/>
+              ${t('invCats')} <strong>${state.categories.length}</strong><br/>
+              ${t('invBuyers')} <strong>${state.buyers.length}</strong><br/>
+              ${t('invOrders')} <strong>${state.orders.length}</strong>
             </div>
           </div>
-
           <div style="border-top:1px solid var(--border);padding-top:16px;display:flex;gap:10px;flex-wrap:wrap;">
-            <button class="btn btn-soft btn-sm" id="reset-sample-btn">${Icons.repeat()} إعادة تحميل الكتالوج التجريبي</button>
-            <button class="btn btn-danger btn-sm" id="clear-all-btn">${Icons.trash()} مسح جميع البيانات</button>
+            <button class="btn btn-soft btn-sm" id="reset-sample-btn">${Icons.repeat()} ${t('reloadSample')}</button>
+            <button class="btn btn-danger btn-sm" id="clear-all-btn">${Icons.trash()} ${t('clearAllData')}</button>
           </div>
         </div>
 
         <div class="card card-pad" style="display:flex;flex-direction:column;gap:14px;">
-          <h2 class="card-title">تثبيت التطبيق على الآيباد والتابلت (PWA)</h2>
-          <p style="margin:0;color:var(--ink-secondary);font-size:14px;">
-            ثبّت فيلد ديسك على الشاشة الرئيسية للعمل بملء الشاشة، تشغيل أسرع، وحماية أقوى للبيانات بدون إنترنت.
-          </p>
+          <h2 class="card-title">${t('pwaCardTitle')}</h2>
+          <p style="margin:0;color:var(--ink-secondary);font-size:14px;">${t('pwaDesc')}</p>
           <div style="background:var(--bg);border-radius:12px;padding:12px 14px;font-size:13.5px;color:var(--ink-secondary);line-height:1.75;">
-            وضع التشغيل: <strong>${state.isStandalone ? 'مثبّت (تطبيق مستقل)' : 'متصفح'}</strong><br/>
-            التخزين بدون إنترنت (SW): <strong>${state.swStatus === 'active' ? 'جاهز للعمل بدون إنترنت' : state.swStatus === 'registering' ? 'جارٍ التجهيز…' : 'افتحه عبر HTTPS/localhost للتفعيل'}</strong><br/>
-            التخزين المحمي: <strong>${state.storagePersisted === true ? 'مفعّل (دائم)' : state.storagePersisted === false ? 'مُدار عبر المتصفح (صدّر نسخاً احتياطية)' : 'قياسي'}</strong>
+            ${t('pwaMode')} <strong>${state.isStandalone ? t('pwaStandalone') : t('pwaBrowser')}</strong><br/>
+            ${t('pwaCache')} <strong>${state.swStatus === 'active' ? t('pwaReady') : state.swStatus === 'registering' ? t('pwaCaching') : t('pwaNeedsHttps')}</strong><br/>
+            ${t('pwaStorage')} <strong>${state.storagePersisted === true ? t('pwaPersisted') : state.storagePersisted === false ? t('pwaManaged') : t('pwaStandard')}</strong>
           </div>
           ${
             state.isStandalone
-              ? `<div style="color:var(--success);font-weight:700;font-size:14px;">✓ فيلد ديسك مثبّت ويعمل كـتطبيق مستقل.</div>`
-              : `<button class="btn btn-primary" id="pwa-install-btn">${Icons.download()} إضافة إلى الشاشة الرئيسية</button>`
+              ? `<div style="color:var(--success);font-weight:700;font-size:14px;">${t('pwaInstalledOk')}</div>`
+              : `<button class="btn btn-primary" id="pwa-install-btn">${Icons.download()} ${t('saveToHome')}</button>`
           }
         </div>
       </div>
     `;
 
+    bindLangSwitchers(main);
+
     main.querySelector('#save-settings-btn').addEventListener('click', async () => {
       state.settings = {
         ...state.settings,
         id: 'store',
-        storeName: main.querySelector('#st-name').value.trim() || 'فيلد ديسك للتجارة بالجملة',
+        storeName: main.querySelector('#st-name').value.trim() || t('defaultStore'),
         sellerName: main.querySelector('#st-seller').value.trim(),
         taxId: main.querySelector('#st-taxid').value.trim(),
         phone: main.querySelector('#st-phone').value.trim(),
@@ -2342,7 +2258,7 @@
         terms: main.querySelector('#st-terms').value.trim()
       };
       await StoreDB.put('settings', state.settings);
-      toast('تم حفظ الإعدادات');
+      toast(t('toastSettingsSaved'));
       render();
     });
 
@@ -2355,44 +2271,43 @@
       a.download = `fielddesk-backup-${new Date().toISOString().slice(0, 10)}.json`;
       a.click();
       URL.revokeObjectURL(url);
-      toast('تم تصدير النسخة الاحتياطية');
+      toast(t('toastBackupExported'));
     });
 
     main.querySelector('#import-backup-input').addEventListener('change', async (e) => {
       const file = e.target.files[0];
       if (!file) return;
-      if (!confirm('ستؤدي استعادة النسخة الاحتياطية إلى استبدال البيانات الحالية على هذا التابلت. هل تريد المتابعة؟')) return;
+      if (!confirm(t('confirmRestore'))) return;
       try {
-        const text = await file.text();
-        await StoreDB.importBackup(text);
+        await StoreDB.importBackup(await file.text());
         await loadAll();
-        toast('تمت استعادة النسخة الاحتياطية بنجاح');
+        toast(t('toastBackupRestored'));
         render();
       } catch (err) {
-        toast(err.message || 'ملف النسخة الاحتياطية غير صالح');
+        toast(err.message || t('toastInvalidBackup'));
       }
     });
 
     main.querySelector('#reset-sample-btn').addEventListener('click', async () => {
-      if (!confirm('هل تريد استبدال البيانات الحالية بالكتالوج التجريبي بالشيكل؟')) return;
+      if (!confirm(t('confirmResetSample'))) return;
       await StoreDB.resetToSample();
       await loadAll();
-      toast('تم تحميل الكتالوج التجريبي');
+      toast(t('toastSampleLoaded'));
       render();
     });
 
     main.querySelector('#clear-all-btn').addEventListener('click', async () => {
-      if (!confirm('هل تريد حذف جميع المنتجات والمشترين والطلبات والتصنيفات على هذا التابلت؟')) return;
+      if (!confirm(t('confirmClearAll'))) return;
       await StoreDB.clearAllData();
       await loadAll();
-      toast('تم مسح جميع البيانات المحلية');
+      toast(t('toastAllCleared'));
       render();
     });
 
     main.querySelector('#pwa-install-btn')?.addEventListener('click', handleAddToHomeScreen);
   }
 
-  // ---------- العرض الرئيسي ----------
+  // ---------- Main Render ----------
   function render() {
     renderNav();
     const main = document.getElementById('main-view');
@@ -2407,7 +2322,7 @@
     }
   }
 
-  // ---------- بدء التشغيل ----------
+  // ---------- Boot ----------
   window.addEventListener('online', () => { state.isOnline = true; renderNav(); });
   window.addEventListener('offline', () => { state.isOnline = false; renderNav(); });
   window.addEventListener('beforeinstallprompt', (e) => {
@@ -2418,7 +2333,7 @@
   window.addEventListener('appinstalled', () => {
     state.isStandalone = true;
     state.deferredInstallPrompt = null;
-    toast('تم تثبيت فيلد ديسك على الجهاز');
+    toast(t('pwaAddedToast'));
     if (state.view === 'settings') render();
   });
 
@@ -2432,8 +2347,8 @@
     } catch (err) {
       document.getElementById('main-view').innerHTML = `
         <div class="card card-pad" style="max-width:520px;margin:60px auto;text-align:center;">
-          <h2>التخزين غير متاح</h2>
-          <p>يحتاج فيلد ديسك إلى تفعيل IndexedDB في هذا المتصفح لحفظ الكتالوج بدون إنترنت.</p>
+          <h2>${t('storageUnavail')}</h2>
+          <p>${t('storageUnavailDesc')}</p>
           <p style="color:var(--ink-muted);font-size:13px;">${esc(err.message)}</p>
         </div>`;
     }

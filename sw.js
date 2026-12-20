@@ -1,9 +1,10 @@
-const CACHE_NAME = 'fielddesk-b2b-v5';
+const CACHE_NAME = 'fielddesk-b2b-v6';
 const APP_ASSETS = [
   './',
   './index.html',
   './styles.css',
   './icons.js',
+  './i18n.js',
   './db.js',
   './bgstudio.js',
   './app.js',
